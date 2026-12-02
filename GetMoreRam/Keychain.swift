@@ -43,7 +43,7 @@ public class Keychain
 {
     public static let shared = Keychain()
     
-    fileprivate let keychain = SystemKeychain(service: Bundle.main.bundleIdentifier!)
+    fileprivate let keychain = SystemKeychain(service: Bundle.main.bundleIdentifier ?? "com.6itoon.ram")
     
     @KeychainItem(key: "appleIDEmailAddress")
     public var appleIDEmailAddress: String?
@@ -84,6 +84,39 @@ public class Keychain
     private init()
     {
     }
+
+    // MARK: Anisette identities, one per ADI library
+
+    /// Stores (or with nils, removes) the anisette identity for `group`.
+    public func saveIdentity(_ identifier: String?, adiPb: String?, group: String)
+    {
+        if let identifier, let adiPb {
+            keychain.set(identifier, for: "identity.\(group).identifier")
+            keychain.set(adiPb, for: "identity.\(group).adiPb")
+        } else {
+            keychain.set(nil as String?, for: "identity.\(group).identifier")
+            keychain.set(nil as String?, for: "identity.\(group).adiPb")
+        }
+    }
+
+    public func loadIdentity(group: String) -> (identifier: String?, adiPb: String?)
+    {
+        let identifier = keychain.string(for: "identity.\(group).identifier")
+        let adiPb = keychain.string(for: "identity.\(group).adiPb")
+        guard identifier != nil, adiPb != nil else { return (nil, nil) }
+        return (identifier, adiPb)
+    }
+
+    /// Removes every anisette identity this app saved.
+    public func removeAllIdentities()
+    {
+        for group in ["mac", "windows", "pool", "android"] {
+            saveIdentity(nil, adiPb: nil, group: group)
+        }
+        keychain.deleteAll(prefix: "identity.")
+        identifier = nil
+        adiPb = nil
+    }
     
     public func reset()
     {
@@ -92,6 +125,12 @@ public class Keychain
         self.signingCertificatePrivateKey = nil
         self.signingCertificateSerialNumber = nil
     }
+
+    public var hasSavedCredentials: Bool
+    {
+        guard let email = appleIDEmailAddress, let password = appleIDPassword else { return false }
+        return !email.isEmpty && !password.isEmpty
+    }
 }
 
 fileprivate struct SystemKeychain {
@@ -99,6 +138,8 @@ fileprivate struct SystemKeychain {
     
     func data(for key: String) -> Data? {
         var query = baseQuery(for: key)
+        // Older versions stored items as iCloud-synchronizable; read either kind.
+        query[kSecAttrSynchronizable as String] = kSecAttrSynchronizableAny
         query[kSecReturnData as String] = kCFBooleanTrue
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         
@@ -123,7 +164,10 @@ fileprivate struct SystemKeychain {
         guard let data else { return }
         
         var attributes = baseQuery(for: key)
-        attributes[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+        // Device-only: Apple ID credentials shouldn't sync to iCloud, and a
+        // sideloaded app usually lacks the entitlement for synced items, which
+        // made saves fail silently.
+        attributes[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         attributes[kSecValueData as String] = data
         SecItemAdd(attributes as CFDictionary, nil)
     }
@@ -139,7 +183,30 @@ fileprivate struct SystemKeychain {
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: key,
-            kSecAttrSynchronizable as String: kCFBooleanTrue as Any
+            kSecAttrSynchronizable as String: kCFBooleanFalse as Any
         ]
+    }
+
+    func deleteAll(prefix: String) {
+        var query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrSynchronizable as String: kSecAttrSynchronizableAny,
+            kSecReturnAttributes as String: kCFBooleanTrue as Any,
+            kSecMatchLimit as String: kSecMatchLimitAll,
+        ]
+        var result: AnyObject?
+        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
+              let items = result as? [[String: Any]] else { return }
+        for item in items {
+            guard let account = item[kSecAttrAccount as String] as? String, account.hasPrefix(prefix) else { continue }
+            query = [
+                kSecClass as String: kSecClassGenericPassword,
+                kSecAttrService as String: service,
+                kSecAttrAccount as String: account,
+                kSecAttrSynchronizable as String: kSecAttrSynchronizableAny,
+            ]
+            SecItemDelete(query as CFDictionary)
+        }
     }
 }

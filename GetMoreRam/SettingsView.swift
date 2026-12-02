@@ -23,16 +23,28 @@ struct SettingsView: View {
     @State private var isImportingSideStoreAccount = false
     @State private var customServerText = ""
     @State private var showCustomServerAlert = false
+    @State private var showServerTester = false
+    @State private var showClientInfoAlert = false
+    @State private var clientInfoText = ""
+    @State private var confirmCleanUp = false
+    @State private var toast: String?
 
-    private var selectedServerIsCustom: Bool {
-        !presetAnisetteServers.contains { !$0.isCustom && $0.url == sharedModel.anisetteServerURL }
+    private var selectedPreset: AnisetteServerOption? {
+        let current = AnisetteServers.normalized(sharedModel.anisetteServerURL).lowercased()
+        return presetAnisetteServers.first { !$0.isCustom && AnisetteServers.normalized($0.url).lowercased() == current }
     }
 
+    private var selectedServerIsCustom: Bool { selectedPreset == nil }
+
     private var selectedServerName: String {
-        if let match = presetAnisetteServers.first(where: { !$0.isCustom && $0.url == sharedModel.anisetteServerURL }) {
-            return match.name
-        }
-        return "Custom".loc
+        selectedPreset?.name ?? "Custom".loc
+    }
+
+    private var appVersion: String {
+        let info = Bundle.main.infoDictionary
+        let version = info?["CFBundleShortVersionString"] as? String ?? "?"
+        let build = info?["CFBundleVersion"] as? String ?? "?"
+        return "\(version) (\(build))"
     }
 
     var body: some View {
@@ -44,21 +56,68 @@ struct SettingsView: View {
                     anisetteCard.cascadeItem(2)
                     troubleshootingCard.cascadeItem(3)
                     creditsCard.cascadeItem(4)
+                    Text("ram 6itoon %@".localizeWithFormat(appVersion))
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
                 }
                 .padding(20)
             }
             .background(AppBackground())
             .toolbar(.hidden, for: .navigationBar)
         }
+        .overlay(alignment: .bottom) {
+            if let toast {
+                Text(toast)
+                    .font(.subheadline.weight(.semibold))
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 12)
+                    .background(Capsule().fill(.ultraThinMaterial))
+                    .overlay(Capsule().strokeBorder(.white.opacity(0.15)))
+                    .padding(.bottom, 24)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.smooth, value: toast)
+        .sheet(isPresented: $showServerTester) {
+            ServerTesterView()
+                .environmentObject(sharedModel)
+        }
+        .alert("Client Info".loc, isPresented: $showClientInfoAlert) {
+            TextField("<MacBookPro18,3> <Mac OS X;…>", text: $clientInfoText)
+                .textInputAutocapitalization(.never)
+                .disableAutocorrection(true)
+            Button("Save".loc) {
+                sharedModel.applyCustomClientInfo(clientInfoText)
+                showToast("Saved".loc)
+            }
+            Button("Automatic".loc) {
+                sharedModel.applyCustomClientInfo("")
+                showToast("Client Info: Automatic".loc)
+            }
+            Button("Cancel".loc, role: .cancel) {}
+        } message: {
+            Text("Leave empty for Automatic (recommended). Automatic reports a Mac on macOS 26.6 spelled “Mac OS X”, which Apple accepts.".loc)
+        }
+        .confirmationDialog("Clean Up Keychain".loc, isPresented: $confirmCleanUp, titleVisibility: .visible) {
+            Button("Clean Up Keychain".loc, role: .destructive) { cleanUp() }
+            Button("Cancel".loc, role: .cancel) {}
+        } message: {
+            Text("This signs you out and forgets the saved Apple ID and every anisette identity.".loc)
+        }
         .alert("Custom Server".loc, isPresented: $showCustomServerAlert) {
             TextField("https://…", text: $customServerText)
                 .textInputAutocapitalization(.never)
                 .keyboardType(.URL)
             Button("OK".loc) {
-                let url = customServerText.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !url.isEmpty else { return }
-                sharedModel.anisettePresetId = "custom"
-                sharedModel.applyAnisetteServer(url)
+                do {
+                    let url = try AnisetteServers.validate(customServerText)
+                    sharedModel.anisettePresetId = "custom"
+                    sharedModel.applyAnisetteServer(url)
+                    showToast("Server changed".loc)
+                } catch {
+                    errorInfo = error.localizedDescription
+                    errorShow = true
+                }
             }
             Button("Cancel".loc, role: .cancel) {}
         } message: {
@@ -113,13 +172,32 @@ struct SettingsView: View {
                 if sharedModel.isLogin {
                     infoRow(systemImage: "envelope.fill", title: "Email".loc, value: email)
                     infoRow(systemImage: "person.3.fill", title: "Team ID".loc, value: teamId)
+                    if let team = sharedModel.team {
+                        infoRow(systemImage: "tag.fill", title: "Team".loc,
+                                value: "\(team.name) · \(teamTypeDescription(team.type))")
+                    }
+
+                    Button(role: .destructive) {
+                        signOut()
+                    } label: {
+                        Label("Sign Out".loc, systemImage: "rectangle.portrait.and.arrow.right")
+                    }
+                    .buttonStyle(SecondaryButtonStyle(tint: .red))
                 } else {
                     Button {
+                        viewModel.loadSavedCredentials()
                         viewModel.loginModalShow = true
                     } label: {
-                        Label("Sign in".loc, systemImage: "person.crop.circle.badge.plus")
+                        Label(Keychain.shared.hasSavedCredentials ? "Sign in again".loc : "Sign in".loc,
+                              systemImage: "person.crop.circle.badge.plus")
                     }
                     .buttonStyle(PrimaryButtonStyle())
+
+                    if let saved = Keychain.shared.appleIDEmailAddress, Keychain.shared.hasSavedCredentials {
+                        Text("Saved Apple ID: %@".localizeWithFormat(saved))
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
 
                     Button {
                         isImportingSideStoreAccount = true
@@ -155,17 +233,20 @@ struct SettingsView: View {
                     ForEach(presetAnisetteServers) { server in
                         Button {
                             if server.isCustom {
-                                customServerText = sharedModel.anisetteServerURL
+                                customServerText = selectedServerIsCustom ? sharedModel.anisetteServerURL : ""
                                 showCustomServerAlert = true
                             } else {
                                 sharedModel.anisettePresetId = server.id
                                 sharedModel.applyAnisetteServer(server.url)
+                                Haptics.tap()
                             }
                         } label: {
-                            if server.isCustom ? selectedServerIsCustom : (server.url == sharedModel.anisetteServerURL) {
-                                Label(server.name, systemImage: "checkmark")
+                            let selected = server.isCustom ? selectedServerIsCustom : (server.id == selectedPreset?.id)
+                            let title = server.isCustom ? "Custom…".loc : "\(server.name) · \(server.library.label)"
+                            if selected {
+                                Label(title, systemImage: "checkmark")
                             } else {
-                                Text(server.name)
+                                Text(title)
                             }
                         }
                     }
@@ -186,7 +267,9 @@ struct SettingsView: View {
                     .fieldBackground()
                 }
 
-                if !sharedModel.anisetteServerURL.isEmpty {
+                HStack(spacing: 8) {
+                    let library = AnisetteServers.library(of: sharedModel.anisetteServerURL)
+                    StatusPill(text: library.label, systemImage: "cpu", color: library.tint)
                     Text(sharedModel.anisetteServerURL)
                         .font(.caption.monospaced())
                         .foregroundStyle(.secondary)
@@ -195,7 +278,44 @@ struct SettingsView: View {
                         .textSelection(.enabled)
                 }
 
-                Text("Recommended: jkcoxson (Windows ADI) or StikStore (Windows ADI)".loc)
+                if AnisetteServers.library(of: sharedModel.anisetteServerURL) == .android {
+                    CalloutCard(tint: .orange) {
+                        Text("Apple refuses sign-ins through Android ADI servers (-80046). Pick lillq or a Mac ADI server.".loc)
+                            .font(.footnote)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+
+                Button {
+                    showServerTester = true
+                } label: {
+                    Label("Test Servers".loc, systemImage: "speedometer")
+                }
+                .buttonStyle(SecondaryButtonStyle())
+
+                Button {
+                    clientInfoText = sharedModel.customClientInfo
+                    showClientInfoAlert = true
+                } label: {
+                    HStack(spacing: 8) {
+                        Text("Client Info".loc)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.primary)
+                        Spacer(minLength: 8)
+                        Text(sharedModel.customClientInfo.isEmpty ? "Automatic".loc : sharedModel.customClientInfo)
+                            .font(.caption.monospaced())
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        Image(systemName: "pencil")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.tertiary)
+                    }
+                    .fieldBackground()
+                }
+                .buttonStyle(.plain)
+
+                Text("Recommended: lillq (Pool) or any Mac ADI server. Each kind of server keeps its own identity, so switching back and forth doesn't need a new 2FA code.".loc)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -208,14 +328,45 @@ struct SettingsView: View {
             VStack(alignment: .leading, spacing: 14) {
                 SectionTitle(title: "Troubleshooting".loc, systemImage: "wrench.and.screwdriver.fill")
 
+                NavigationLink {
+                    LogsView()
+                } label: {
+                    HStack(spacing: 12) {
+                        IconBadge(systemImage: "doc.text.magnifyingglass")
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Logs".loc)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.primary)
+                            Text("View and share what happened (personal data redacted)".loc)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 8)
+                        Image(systemName: "chevron.forward")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(.tertiary)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    AnisetteDataHelper.shared.resetADI()
+                    Haptics.success()
+                    showToast("Anisette identity reset".loc)
+                } label: {
+                    Label("Reset Anisette Identity".loc, systemImage: "arrow.counterclockwise")
+                }
+                .buttonStyle(SecondaryButtonStyle(tint: .orange))
+
                 Button(role: .destructive) {
-                    cleanUp()
+                    confirmCleanUp = true
                 } label: {
                     Label("Clean Up Keychain".loc, systemImage: "trash")
                 }
                 .buttonStyle(SecondaryButtonStyle(tint: .red))
 
-                Text("If something went wrong during signing in, clean up the keychain, reopen the app and try again.".loc)
+                Text("Errors -45061, -22410 or “adi_pb too large”: reset the anisette identity. Anything else that keeps failing: clean up the keychain, reopen the app and sign in once.".loc)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -260,6 +411,7 @@ struct SettingsView: View {
                             fieldLabel("Apple ID".loc)
                             TextField("name@example.com", text: $viewModel.appleID)
                                 .keyboardType(.emailAddress)
+                                .textContentType(.username)
                                 .textInputAutocapitalization(.never)
                                 .disableAutocorrection(true)
                                 .disabled(viewModel.isLoginInProgress)
@@ -267,6 +419,7 @@ struct SettingsView: View {
 
                             fieldLabel("Password".loc)
                             SecureField("••••••••", text: $viewModel.password)
+                                .textContentType(.password)
                                 .disabled(viewModel.isLoginInProgress)
                                 .fieldBackground()
 
@@ -274,8 +427,13 @@ struct SettingsView: View {
                                 fieldLabel("Verification Code".loc)
                                 TextField("000000", text: $viewModel.verificationCode)
                                     .keyboardType(.numberPad)
+                                    .textContentType(.oneTimeCode)
+                                    .font(.title3.monospacedDigit())
                                     .disabled(viewModel.isVerificationCodeSubmitting)
                                     .fieldBackground()
+                                Text("Enter the 6-digit code shown on your trusted Apple device.".loc)
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
                             }
                         }
                     }
@@ -287,7 +445,7 @@ struct SettingsView: View {
                             if viewModel.isLoginInProgress || viewModel.isVerificationCodeSubmitting {
                                 ProgressView().tint(.white)
                             }
-                            Text("Continue".loc)
+                            Text(viewModel.needVerificationCode ? "Verify".loc : "Continue".loc)
                         }
                     }
                     .buttonStyle(PrimaryButtonStyle())
@@ -323,11 +481,9 @@ struct SettingsView: View {
         .preferredColorScheme(.dark)
         .tint(Theme.accent)
         .onAppear {
-            if let email = Keychain.shared.appleIDEmailAddress, let password = Keychain.shared.appleIDPassword {
-                viewModel.appleID = email
-                viewModel.password = password
-            }
+            viewModel.loadSavedCredentials()
         }
+        .interactiveDismissDisabled(viewModel.isLoginInProgress)
     }
 
     private func fieldLabel(_ text: String) -> some View {
@@ -374,7 +530,7 @@ struct SettingsView: View {
                         }
                     }
                 }
-                .padding(20)
+                    .padding(20)
             }
             .background(AppBackground())
             .navigationTitle("Choose Team".loc)
@@ -402,7 +558,7 @@ struct SettingsView: View {
             if result {
                 await MainActor.run {
                     viewModel.loginModalShow = false
-                    email = sharedModel.account!.appleID
+                    email = sharedModel.account?.appleID ?? email
                     teamId = ""
                 }
 
@@ -422,9 +578,27 @@ struct SettingsView: View {
         } catch is CancellationError {
             return
         } catch {
+            Haptics.error()
             errorInfo = error.detailedDescription
             errorShow = true
         }
+    }
+
+    private func showToast(_ text: String) {
+        toast = text
+        Task {
+            try? await Task.sleep(nanoseconds: 1_800_000_000)
+            if toast == text { toast = nil }
+        }
+    }
+
+    func signOut() {
+        sharedModel.signOut()
+        viewModel.availableTeams = []
+        email = ""
+        teamId = ""
+        Haptics.tap()
+        showToast("Signed out".loc)
     }
 
     private var continueButtonDisabled: Bool {
@@ -436,15 +610,15 @@ struct SettingsView: View {
     }
     
     func cleanUp() {
-        Keychain.shared.adiPb = nil
-        Keychain.shared.identifier = nil
+        Keychain.shared.removeAllIdentities()
         Keychain.shared.appleIDPassword = nil
         Keychain.shared.appleIDEmailAddress = nil
         AnisetteDataHelper.shared.resetClientInfo()
-        sharedModel.session = nil
-        sharedModel.account = nil
-        sharedModel.team = nil
-        sharedModel.isLogin = false
+        sharedModel.signOut()
+        viewModel.appleID = ""
+        viewModel.password = ""
+        Haptics.success()
+        showToast("Keychain cleaned".loc)
         viewModel.availableTeams = []
         viewModel.teamSelectionShow = false
         email = ""
@@ -477,7 +651,7 @@ struct SettingsView: View {
             viewModel.teamSelectionShow = false
             email = account.email
             teamId = ""
-            importResultInfo = "Imported \(account.email).\nTap \"Sign In\" to continue."
+            importResultInfo = "Imported %@.\nTap “Sign in” to continue.".localizeWithFormat(account.email)
             importResultShow = true
         } catch {
             errorInfo = error.detailedDescription
@@ -486,6 +660,7 @@ struct SettingsView: View {
     }
     
     func selectTeam(_ team: Team) {
+        Haptics.success()
         sharedModel.team = team
         sharedModel.isLogin = true
         email = sharedModel.account?.appleID ?? email

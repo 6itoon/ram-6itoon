@@ -31,11 +31,18 @@ You sign in with the same Apple ID used to sideload the target app, refresh App 
 | Feature | Description |
 |--------|-------------|
 | **No Xcode** | Works entirely on-device |
-| **-80045 / 503 fix** | Default Windows Anisette servers (`ani.jkcoxson.com`, `ani2.stikstore.app`) + client-info from server |
-| **Anisette picker** | Preset servers + custom URL (like SideStore) |
+| **Sign-in that works (Dec 2026)** | Automatic client info: reports a Mac on macOS 26.6 spelled “Mac OS X” — fixes HTTP 503, -80045, -80046 and -23782 |
+| **Up-to-date Anisette list** | lillq (Pool) by default + Mac ADI servers (SideStore New, jkcoxson, iLoader, StikStore), each tagged with its ADI library |
+| **Server tester** | Checks every server, shows latency, one tap to use the fastest |
+| **Identity per ADI library** | Switching servers no longer breaks with -45061; switching back doesn't need a new 2FA code |
+| **Enable All** | Add Increased Memory Limit to every App ID in one go |
+| **Search & status** | Search App IDs, see which already have the entitlement, pull to refresh, copy bundle ID |
+| **Logs** | In-app log viewer with share/copy, personal data redacted |
+| **Friendly errors** | Known Apple error codes come with a plain-language fix |
+| **Sign out / quick sign in** | Saved Apple ID kept on this device only (no iCloud sync) |
 | **Persian (فارسی)** | Full UI localization |
 | **SideStore import** | Import exported SideStore account JSON |
-| **Modern UI** | Clean dark theme inspired by SideInstaller |
+| **Modern UI** | Dark glass theme inspired by SideInstaller, haptics, animations |
 
 ---
 
@@ -63,27 +70,42 @@ Or build from source — GitHub Actions produces a fakesigned IPA on every push 
 
 ## If login fails
 
-Apple tightened GrandSlam auth (Oct 2026). Try this order:
-
-1. Set Anisette server to **jkcoxson (Windows ADI)** → `https://ani.jkcoxson.com`  
-   or **StikStore (Windows ADI)** → `https://ani2.stikstore.app`
-2. Tap **Clean Up Keychain**
-3. Force-quit the app completely, reopen, sign in **once**
-4. Accept any new agreements at [developer.apple.com/account](https://developer.apple.com/account)
-5. Prefer **Import SideStore Account** if SideStore is already signed in
+1. Settings › Anisette › **Test Servers** and use the fastest *recommended* one (lillq or a Mac ADI server)
+2. Leave **Client Info** on **Automatic**
+3. Errors **-45061 / -22410 / “adi_pb too large”** → Troubleshooting › **Reset Anisette Identity**
+4. Still failing → **Clean Up Keychain**, force-quit, reopen, sign in **once**
+5. Accept any new agreements at [developer.apple.com/account](https://developer.apple.com/account)
 6. Avoid spamming login — rate limits cause more failures
+7. Open **Logs** and share them when asking for help (emails and IDs are redacted)
 
 ---
 
-## Anisette servers (recommended)
+## Anisette servers (Dec 2026)
 
-| Name | URL |
-|------|-----|
-| jkcoxson (Windows ADI) | `https://ani.jkcoxson.com` |
-| StikStore (Windows ADI) | `https://ani2.stikstore.app` |
-| jkcoxson (Mac ADI) | `https://mac-ani.jkcoxson.com` |
+| Name | URL | Library |
+|------|-----|---------|
+| lillq (default) | `https://anisette.lillq.me` | Pool |
+| SideStore (New) | `https://new.ani.sidestore.io` | Mac ADI |
+| jkcoxson | `https://mac-ani.jkcoxson.com` | Mac ADI |
+| jkcoxson 2 | `https://ani.jkcoxson.com` | Mac ADI |
+| iLoader | `https://ani.iloader.app` | Mac ADI |
+| StikStore | `https://ani3.stikstore.app` | Mac ADI |
 
-Avoid legacy `ani.sidestore.io` as default when it returns blocked client-info.
+Android ADI servers (`ani.sidestore.io`, …) no longer work for sign-in: Apple answers them with -80046.
+
+---
+
+## Changelog
+
+### 1.1
+- **Fixed:** the client time sent to Apple was local time marked as UTC — off by your timezone (3:30 h in Iran), breaking sign-in
+- **Fixed:** changing Anisette server kept an identity from another ADI library (-45061)
+- **Fixed:** outdated server list / client info causing 503, -80046, -23782
+- **Fixed:** keychain items were saved as iCloud-synchronizable, which silently failed on sideloaded apps
+- **Fixed:** a failed sign-in wiped the typed Apple ID and password
+- **Fixed:** “Server Response” showed a raw object dump; several force-unwraps that could crash
+- **New:** server tester, identity per library, Enable All, search, status badges, logs, error hints, sign out, client info override, haptics
+- Minimum iOS is now 17 (matches the APIs the app already used)
 
 ---
 

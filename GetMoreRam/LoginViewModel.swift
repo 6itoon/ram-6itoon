@@ -58,25 +58,36 @@ class LoginViewModel: ObservableObject {
         isAuthenticationCancellationRequested = false
         
         func logging(text: String) {
+            LogStore.shared.append(text)
             Task { @MainActor [weak self] in
                 self?.logs.append("\(text)\n")
             }
         }
         
-        AnisetteDataHelper.shared.loggingFunc = logging
+        AnisetteDataHelper.shared.loggingFunc = { text in
+            Task { @MainActor [weak self] in
+                self?.logs.append("\(text)\n")
+            }
+        }
 
         defer {
             verificationCodeHandler = nil
-            appleID = ""
-            password = ""
             needVerificationCode = false
             verificationCode = ""
             isLoginInProgress = false
             isVerificationCodeSubmitting = false
             isAuthenticationCancellationRequested = false
+            AnisetteDataHelper.shared.loggingFunc = nil
+        }
+
+        let appleID = self.appleID.trimmingCharacters(in: .whitespacesAndNewlines)
+        let password = self.password
+        guard !appleID.isEmpty, !password.isEmpty else {
+            throw "Enter your Apple ID and password.".loc
         }
 
         do {
+            logging(text: "Signing in…")
             let anisetteData = try await AnisetteDataHelper.shared.getAnisetteData()
 
             let (account, session) = try await AppleAPI.shared.authenticate(appleID: appleID, password: password, anisetteData: anisetteData) { [weak self] completionHandler in
@@ -85,7 +96,7 @@ class LoginViewModel: ObservableObject {
                     return
                 }
 
-                self.prepareForVerification(using: completionHandler)
+                await self.prepareForVerification(using: completionHandler)
             }
 
             guard !isAuthenticationCancellationRequested else {
@@ -100,17 +111,31 @@ class LoginViewModel: ObservableObject {
             Keychain.shared.appleIDPassword = password
 
             let teams = try await fetchTeams(for: account, session: session)
-            logging(text: "Successfully fetched teams")
+            logging(text: "Successfully fetched \(teams.count) team(s)")
             availableTeams = teams
 
+            // Only forget what was typed once it worked, so a failed attempt
+            // can be retried without typing everything again.
+            self.password = ""
             return true
         } catch {
             if isAuthenticationCancellationRequested {
                 throw CancellationError()
             }
-            print(error)
+            logging(text: "Sign-in failed: \(error.localizedDescription)")
             throw error
         }
+    }
+
+    /// Fills the form from the saved Apple ID, if there is one.
+    func loadSavedCredentials() {
+        guard let email = Keychain.shared.appleIDEmailAddress,
+              let password = Keychain.shared.appleIDPassword else { return }
+        let typed = appleID.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Don't overwrite a different Apple ID someone started typing.
+        guard typed.isEmpty || typed.caseInsensitiveCompare(email) == .orderedSame else { return }
+        appleID = email
+        if self.password.isEmpty { self.password = password }
     }
 
     private func prepareForVerification(using handler: @escaping (String?) -> Void) {
