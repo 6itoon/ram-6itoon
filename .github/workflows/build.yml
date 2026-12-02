@@ -2,6 +2,9 @@ name: Xcode - Build
 
 on: 
   push:
+    branches: ['**']
+    tags: ['v*']
+    paths-ignore: ['README.md', '.github/release-notes/**']
   pull_request:
   workflow_dispatch:
     inputs: 
@@ -144,3 +147,33 @@ jobs:
             This is a nightly release [created automatically with GitHub Actions workflow](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}).
           files: |
             ${{ needs.package.outputs.artifact }}
+
+  release__tag:
+    name: Versioned Release
+    permissions:
+      contents: write
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    needs: [package]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Download a Build Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.package.outputs.artifact }}
+      - name: Name IPA
+        run: mv "${{ needs.package.outputs.artifact }}" "ram-6itoon-${GITHUB_REF_NAME}.ipa"
+      - name: Release notes
+        run: |
+          notes=".github/release-notes/${GITHUB_REF_NAME}.md"
+          if [ ! -f "$notes" ]; then echo "ram 6itoon ${GITHUB_REF_NAME}" > "$notes"; fi
+          echo "NOTES=$notes" >> "$GITHUB_ENV"
+      - name: Publish Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: ram 6itoon ${{ github.ref_name }}
+          body_path: ${{ env.NOTES }}
+          make_latest: true
+          files: ram-6itoon-${{ github.ref_name }}.ipa
