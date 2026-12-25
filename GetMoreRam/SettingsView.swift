@@ -103,6 +103,7 @@ struct SettingsView: View {
                 }
                 .padding(20)
             }
+            .statusBarFade()
             .background(AppBackground())
             .toolbar(.hidden, for: .navigationBar)
         }
@@ -286,11 +287,11 @@ struct SettingsView: View {
                     HStack(spacing: 8) {
                         Text("Anisette Server".loc)
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.primary)
+                            .foregroundStyle(Color.primary)
                         Spacer(minLength: 8)
                         Text(selectedServerName)
                             .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.secondary)
                             .lineLimit(1)
                         Image(systemName: "chevron.up.chevron.down")
                             .font(.caption.weight(.semibold))

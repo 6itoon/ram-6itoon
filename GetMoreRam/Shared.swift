@@ -89,11 +89,11 @@ struct AnisetteServerOption: Identifiable, Hashable {
 let presetAnisetteServers: [AnisetteServerOption] = [
     .init(name: "iLoader", url: "https://ani.iloader.app", library: .mac),
     .init(name: "SideStore (New)", url: "https://new.ani.sidestore.io", library: .mac),
+    .init(name: "jkcoxson", url: "https://mac-ani.jkcoxson.com", library: .newerMac),
+    .init(name: "jkcoxson 2", url: "https://ani.jkcoxson.com", library: .newerMac),
     .init(name: "StikStore", url: "https://ani3.stikstore.app", library: .mac),
     .init(name: "StikStore 2", url: "https://ani2.stikstore.app", library: .mac),
     .init(name: "iLoader 2", url: "https://ani2.iloader.app", library: .mac),
-    .init(name: "jkcoxson", url: "https://mac-ani.jkcoxson.com", library: .newerMac),
-    .init(name: "jkcoxson 2", url: "https://ani.jkcoxson.com", library: .newerMac),
     .init(name: "SideStore (Windows ADI)", url: "https://win.ani.sidestore.io", library: .windows),
     .init(name: "SideStore (legacy)", url: "https://ani.sidestore.io", library: .android),
     .init(name: "nythepegasus (legacy)", url: "https://ani.npeg.us", library: .android),

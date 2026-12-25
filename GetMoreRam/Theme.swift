@@ -220,13 +220,14 @@ struct LinkRow: View {
             HStack(spacing: 12) {
                 IconBadge(systemImage: systemImage, tint: tint)
                 VStack(alignment: .leading, spacing: 2) {
+                    // Colours, not `.primary`: inside a link that means the tint.
                     Text(title)
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(Color.primary)
                     if let detail {
                         Text(detail)
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -380,7 +381,29 @@ private struct CascadeItem: ViewModifier {
     }
 }
 
+/// Fades the page out under the clock. These pages hide the navigation bar,
+/// so scrolled text would otherwise run through the status bar.
+private struct StatusBarFade: ViewModifier {
+    func body(content: Content) -> some View {
+        content.overlay {
+            GeometryReader { proxy in
+                let height = proxy.safeAreaInsets.top
+                LinearGradient(stops: [.init(color: .black, location: 0),
+                                       .init(color: .black.opacity(0.85), location: 0.7),
+                                       .init(color: .clear, location: 1)],
+                               startPoint: .top, endPoint: .bottom)
+                    .frame(height: height)
+                    .offset(y: -height)
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+    }
+}
+
 extension View {
+    func statusBarFade() -> some View { modifier(StatusBarFade()) }
+
     /// Give an object its place in the entrance cascade (0 appears first).
     func cascadeItem(_ index: Int) -> some View { modifier(CascadeItem(index: index)) }
 }

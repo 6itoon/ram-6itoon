@@ -113,6 +113,10 @@ Android ADI servers (`ani.sidestore.io`, …) no longer work for sign-in: Apple 
 
 ## Changelog
 
+### 1.4.1
+- **Improved:** the server fallback tries the reachable servers first
+- **Fixed:** scrolled text ran through the status bar
+
 ### 1.4
 - **Fixed:** sign-in through the default server: lillq's pool is offline, so the default is now iLoader and everyone still on lillq is moved
 - **Fixed:** error -20970 with the right password: since 2026-12-25 Apple only looks at a sign-in that names its app
