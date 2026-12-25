@@ -7,14 +7,73 @@
 import SwiftUI
 import UIKit
 
+// MARK: - Capability picker
+
+/// Toggles for the capabilities to add, shared by the list and detail screens.
+struct CapabilityPicker: View {
+    @EnvironmentObject private var sharedModel: SharedModel
+    /// When set, shows which capabilities this App ID already has.
+    var model: AppIDModel?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionTitle(title: "Capabilities".loc, systemImage: "slider.horizontal.3")
+            ForEach(Capability.all) { capability in
+                let selected = sharedModel.selectedCapabilities.contains(capability.id)
+                Button {
+                    Haptics.tap()
+                    sharedModel.setCapability(capability.id, selected: !selected)
+                } label: {
+                    HStack(alignment: .top, spacing: 12) {
+                        IconBadge(systemImage: capability.systemImage, tint: capability.tint)
+                        VStack(alignment: .leading, spacing: 3) {
+                            HStack(spacing: 6) {
+                                Text(capability.localizedName)
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(.primary)
+                                if let model, model.has(capability.id) {
+                                    Image(systemName: "checkmark.seal.fill")
+                                        .font(.caption)
+                                        .foregroundStyle(.green)
+                                        .accessibilityLabel("Enabled".loc)
+                                }
+                            }
+                            Text(capability.localizedDetail)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 8)
+                        Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                            .font(.title3)
+                            .foregroundStyle(selected ? Theme.accent2 : Color.secondary)
+                            .contentTransition(.symbolEffect(.replace))
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+}
+
 // MARK: - Detail
 
 struct AppIDEditView : View {
     @ObservedObject var viewModel : AppIDModel
+    @EnvironmentObject private var sharedModel: SharedModel
+    @Environment(\.dismiss) private var dismiss
+    /// Called after the App ID was deleted.
+    var onDelete: (() -> Void)? = nil
 
     @State private var errorShow = false
     @State private var errorInfo = ""
     @State private var copied = false
+    @State private var confirmDelete = false
+
+    private var missing: [String] {
+        sharedModel.selectedCapabilities.filter { !viewModel.has($0) }
+    }
 
     var body: some View {
         ScrollView {
@@ -22,38 +81,44 @@ struct AppIDEditView : View {
                 BrandHeader(icon: "memorychip.fill",
                             title: viewModel.displayName,
                             subtitle: viewModel.bundleID) {
-                    EnabledPill(enabled: viewModel.isEnabled)
+                    HStack(spacing: 8) {
+                        EnabledPill(enabled: viewModel.isEnabled)
+                        if let left = ExpiryFormat.remaining(until: viewModel.expirationDate) {
+                            StatusPill(text: left, systemImage: "clock.fill",
+                                       color: ExpiryFormat.color(until: viewModel.expirationDate))
+                        }
+                    }
                 }
                 .cascadeItem(0)
 
                 PanelCard {
-                    VStack(alignment: .leading, spacing: 14) {
-                        SectionTitle(title: "Details".loc, systemImage: "info.circle.fill")
-                        detailRow("Name".loc, viewModel.name)
-                        detailRow("Bundle ID".loc, viewModel.bundleID, copyable: true)
-                        detailRow("App ID".loc, viewModel.appID.identifier)
-                        if let date = viewModel.expirationDate {
-                            detailRow("Expires".loc, date.formatted(date: .abbreviated, time: .shortened))
-                        }
-                    }
+                    CapabilityPicker(model: viewModel)
                 }
                 .cascadeItem(1)
 
                 Button {
-                    Task { await addIncreasedMemoryLimit() }
+                    Task { await apply() }
                 } label: {
                     HStack(spacing: 10) {
                         if viewModel.isWorking {
                             ProgressView().tint(.white)
                         } else {
-                            Image(systemName: viewModel.isEnabled ? "arrow.triangle.2.circlepath" : "bolt.fill")
+                            Image(systemName: missing.isEmpty ? "arrow.triangle.2.circlepath" : "bolt.fill")
                         }
-                        Text(viewModel.isEnabled ? "Apply Again".loc : "Add Increased Memory Limit".loc)
+                        Text(missing.isEmpty ? "Apply Again".loc : "Add Selected Capabilities".loc)
                     }
                 }
                 .buttonStyle(PrimaryButtonStyle())
-                .disabled(viewModel.isWorking)
+                .disabled(viewModel.isWorking || viewModel.isExpired)
                 .cascadeItem(2)
+
+                if viewModel.isExpired {
+                    CalloutCard(tint: .red) {
+                        Text("This App ID has expired. Reinstall the app from SideStore / AltStore to get a new one.".loc)
+                            .font(.footnote)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
 
                 if !viewModel.result.isEmpty {
                     CalloutCard(tint: .green) {
@@ -66,24 +131,53 @@ struct AppIDEditView : View {
                                 .foregroundStyle(.secondary)
                                 .textSelection(.enabled)
                                 .fixedSize(horizontal: false, vertical: true)
+                            if !viewModel.failures.isEmpty {
+                                Text("Not added:".loc + "\n" + viewModel.failures.joined(separator: "\n"))
+                                    .font(.footnote)
+                                    .foregroundStyle(.orange)
+                                    .textSelection(.enabled)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
                         }
                     }
                     .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
                 }
 
                 PanelCard {
-                    VStack(alignment: .leading, spacing: 12) {
-                        SectionTitle(title: "Next steps".loc, systemImage: "list.number")
-                        StepRow(number: 1, text: "Add Increased Memory Limit with the button above.".loc)
-                        StepRow(number: 2, text: "Open SideStore, AltStore or SideInstaller and refresh or reinstall this app.".loc)
-                        StepRow(number: 3, text: "The app now runs with the higher memory limit.".loc)
+                    VStack(alignment: .leading, spacing: 14) {
+                        SectionTitle(title: "Details".loc, systemImage: "info.circle.fill")
+                        detailRow("Name".loc, viewModel.name)
+                        detailRow("Bundle ID".loc, viewModel.bundleID, copyable: true)
+                        detailRow("App ID".loc, viewModel.appID.identifier)
+                        if let date = viewModel.expirationDate {
+                            detailRow("Expires".loc, date.formatted(date: .abbreviated, time: .shortened))
+                        }
                     }
                 }
                 .cascadeItem(3)
+
+                PanelCard {
+                    VStack(alignment: .leading, spacing: 12) {
+                        SectionTitle(title: "Next steps".loc, systemImage: "list.number")
+                        StepRow(number: 1, text: "Pick capabilities and add them with the button above.".loc)
+                        StepRow(number: 2, text: "Open SideStore, AltStore or SideInstaller and refresh or reinstall this app.".loc)
+                        StepRow(number: 3, text: "The app now runs with the new capabilities.".loc)
+                    }
+                }
+                .cascadeItem(4)
+
+                Button(role: .destructive) {
+                    confirmDelete = true
+                } label: {
+                    Label("Delete App ID".loc, systemImage: "trash")
+                }
+                .buttonStyle(SecondaryButtonStyle(tint: .red))
+                .disabled(viewModel.isWorking)
+                .cascadeItem(5)
             }
             .padding(20)
             .animation(.smooth, value: viewModel.result)
-            .animation(.smooth, value: viewModel.isEnabled)
+            .animation(.smooth, value: viewModel.enabledCapabilities)
         }
         .background(AppBackground())
         .navigationTitle("")
@@ -92,6 +186,12 @@ struct AppIDEditView : View {
             Button("OK".loc, action: {})
         } message: {
             Text(errorInfo)
+        }
+        .confirmationDialog("Delete App ID".loc, isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button("Delete".loc, role: .destructive) { Task { await delete() } }
+            Button("Cancel".loc, role: .cancel) {}
+        } message: {
+            Text("The app that uses it stops refreshing until it's reinstalled. On a free account this does not give back a weekly App ID slot.".loc)
         }
     }
 
@@ -127,10 +227,24 @@ struct AppIDEditView : View {
         }
     }
 
-    func addIncreasedMemoryLimit() async {
+    func apply() async {
+        let wanted = missing.isEmpty ? sharedModel.selectedCapabilities : missing
         do {
-            try await viewModel.addIncreasedMemory()
+            try await viewModel.apply(wanted)
+            if viewModel.failures.isEmpty { Haptics.success() } else { Haptics.warning() }
+        } catch {
+            Haptics.error()
+            errorInfo = error.detailedDescription
+            errorShow = true
+        }
+    }
+
+    func delete() async {
+        do {
+            try await viewModel.delete()
             Haptics.success()
+            onDelete?()
+            dismiss()
         } catch {
             Haptics.error()
             errorInfo = error.detailedDescription
@@ -149,7 +263,14 @@ struct AppIDView : View {
     @State private var errorInfo = ""
     @State private var isRefreshing = false
     @State private var confirmEnableAll = false
+    @State private var confirmDeleteExpired = false
+    @State private var pendingDelete: AppIDModel?
     @State private var batchSummary: String?
+    @State private var showCapabilities = false
+
+    private var pendingForAll: [AppIDModel] {
+        viewModel.appIDs.filter { !$0.hasAll(sharedModel.selectedCapabilities) && !$0.isExpired }
+    }
 
     var body: some View {
         NavigationStack {
@@ -157,7 +278,7 @@ struct AppIDView : View {
                 VStack(spacing: 18) {
                     BrandHeader(useAppIcon: true,
                                 title: "App IDs".loc,
-                                subtitle: "Increased Memory Limit".loc) {
+                                subtitle: "Memory & emulator capabilities".loc) {
                         HStack(spacing: 8) {
                             StatusPill(
                                 text: "\(viewModel.appIDs.count) " + "App IDs".loc,
@@ -184,6 +305,12 @@ struct AppIDView : View {
                         .cascadeItem(1)
                     }
 
+                    if sharedModel.isLogin && viewModel.isFreeTeam && !viewModel.appIDs.isEmpty {
+                        quotaCard.cascadeItem(1)
+                    }
+
+                    capabilitiesCard.cascadeItem(2)
+
                     HStack(spacing: 12) {
                         Button {
                             Task { await refreshButtonClicked() }
@@ -200,7 +327,7 @@ struct AppIDView : View {
                         .buttonStyle(PrimaryButtonStyle())
                         .disabled(isRefreshing || !sharedModel.isLogin)
 
-                        if viewModel.appIDs.contains(where: { !$0.isEnabled }) {
+                        if !pendingForAll.isEmpty {
                             Button {
                                 confirmEnableAll = true
                             } label: {
@@ -216,22 +343,23 @@ struct AppIDView : View {
                             .disabled(viewModel.batchProgress != nil)
                         }
                     }
-                    .cascadeItem(2)
+                    .cascadeItem(3)
 
                     if let batchSummary {
                         CalloutCard(tint: Theme.accent2) {
                             Text(batchSummary)
                                 .font(.footnote)
+                                .textSelection(.enabled)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         .transition(.opacity)
                     }
 
                     if viewModel.appIDs.isEmpty {
-                        emptyState.cascadeItem(3)
+                        emptyState.cascadeItem(4)
                     } else {
-                        searchField.cascadeItem(3)
-                        listCard.cascadeItem(4)
+                        searchField.cascadeItem(4)
+                        listCard.cascadeItem(5)
                         if let updated = viewModel.lastUpdated {
                             Text("Updated %@".localizeWithFormat(updated.formatted(date: .omitted, time: .shortened)))
                                 .font(.caption)
@@ -242,6 +370,7 @@ struct AppIDView : View {
                 .padding(20)
                 .animation(.smooth, value: viewModel.appIDs.count)
                 .animation(.smooth, value: batchSummary)
+                .animation(.smooth, value: showCapabilities)
             }
             .scrollDismissesKeyboard(.interactively)
             .refreshable {
@@ -255,12 +384,30 @@ struct AppIDView : View {
                 Text(errorInfo)
             }
             .confirmationDialog("Enable All".loc, isPresented: $confirmEnableAll, titleVisibility: .visible) {
-                Button("Enable for %d App IDs".localizeWithFormat(viewModel.appIDs.filter { !$0.isEnabled }.count)) {
+                Button("Enable for %d App IDs".localizeWithFormat(pendingForAll.count)) {
                     Task { await enableAll() }
                 }
                 Button("Cancel".loc, role: .cancel) {}
             } message: {
-                Text("Adds Increased Memory Limit to every App ID that doesn't have it yet.".loc)
+                Text("Adds the selected capabilities to every App ID that doesn't have them yet.".loc)
+            }
+            .confirmationDialog("Delete expired App IDs".loc, isPresented: $confirmDeleteExpired, titleVisibility: .visible) {
+                Button("Delete %d App IDs".localizeWithFormat(viewModel.expiredAppIDs.count), role: .destructive) {
+                    Task { await deleteExpired() }
+                }
+                Button("Cancel".loc, role: .cancel) {}
+            } message: {
+                Text("Only tidies the list; it does not give back weekly App ID slots.".loc)
+            }
+            .confirmationDialog("Delete App ID".loc,
+                                isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
+                                titleVisibility: .visible) {
+                Button("Delete".loc, role: .destructive) {
+                    if let model = pendingDelete { Task { await delete(model) } }
+                }
+                Button("Cancel".loc, role: .cancel) { pendingDelete = nil }
+            } message: {
+                Text(pendingDelete?.bundleID ?? "")
             }
             .onChange(of: sharedModel.isLogin) { _, loggedIn in
                 if loggedIn {
@@ -268,6 +415,84 @@ struct AppIDView : View {
                 } else {
                     viewModel.clear()
                     batchSummary = nil
+                }
+            }
+        }
+    }
+
+    // MARK: Cards
+
+    private var quotaCard: some View {
+        PanelCard {
+            VStack(alignment: .leading, spacing: 12) {
+                SectionTitle(title: "Weekly App ID limit".loc, systemImage: "gauge.with.dots.needle.50percent")
+                let used = viewModel.activeThisWeek.count
+                let limit = AppIDViewModel.freeWeeklyLimit
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text("\(viewModel.slotsLeft)")
+                        .font(.system(size: 34, weight: .bold, design: .rounded))
+                        .foregroundStyle(viewModel.slotsLeft == 0 ? Color.red : (viewModel.slotsLeft <= 2 ? Color.orange : Color.green))
+                        .contentTransition(.numericText())
+                    Text("of %d left this week".localizeWithFormat(limit))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                ProgressView(value: Double(min(used, limit)), total: Double(limit))
+                    .tint(viewModel.slotsLeft == 0 ? Color.red : Theme.accent2)
+                if let next = viewModel.nextSlotDate, viewModel.slotsLeft < limit {
+                    Text("Next slot frees up %@".localizeWithFormat(next.formatted(.relative(presentation: .named))))
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                Text("Estimated from App IDs that haven't expired. Deleting an App ID does not give its slot back.".loc)
+                    .font(.caption)
+                    .foregroundStyle(.tertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+                if !viewModel.expiredAppIDs.isEmpty {
+                    Button(role: .destructive) {
+                        confirmDeleteExpired = true
+                    } label: {
+                        Label("Delete %d expired".localizeWithFormat(viewModel.expiredAppIDs.count), systemImage: "trash")
+                    }
+                    .buttonStyle(SecondaryButtonStyle(tint: .red))
+                    .disabled(viewModel.batchProgress != nil)
+                }
+            }
+        }
+    }
+
+    private var capabilitiesCard: some View {
+        PanelCard {
+            VStack(alignment: .leading, spacing: 12) {
+                Button {
+                    showCapabilities.toggle()
+                } label: {
+                    HStack(spacing: 10) {
+                        IconBadge(systemImage: "slider.horizontal.3")
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Capabilities to add".loc)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.primary)
+                            Text(sharedModel.selectedCapabilities
+                                    .compactMap { Capability.named($0)?.localizedName }
+                                    .joined(separator: " · "))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(2)
+                        }
+                        Spacer(minLength: 8)
+                        Image(systemName: "chevron.down")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(.tertiary)
+                            .rotationEffect(.degrees(showCapabilities ? 180 : 0))
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                if showCapabilities {
+                    Divider().overlay(Color.white.opacity(0.08))
+                    CapabilityPicker()
                 }
             }
         }
@@ -330,7 +555,7 @@ struct AppIDView : View {
                         Divider().overlay(Color.white.opacity(0.08))
                     }
                     NavigationLink {
-                        AppIDEditView(viewModel: appID)
+                        AppIDEditView(viewModel: appID, onDelete: { viewModel.remove(appID) })
                     } label: {
                         AppIDRow(model: appID)
                     }
@@ -342,18 +567,25 @@ struct AppIDView : View {
                         } label: {
                             Label("Copy Bundle ID".loc, systemImage: "doc.on.doc")
                         }
-                        if !appID.isEnabled {
+                        if !appID.hasAll(sharedModel.selectedCapabilities) && !appID.isExpired {
                             Button {
                                 Task { await quickEnable(appID) }
                             } label: {
-                                Label("Add Increased Memory Limit".loc, systemImage: "bolt.fill")
+                                Label("Add Selected Capabilities".loc, systemImage: "bolt.fill")
                             }
+                        }
+                        Button(role: .destructive) {
+                            pendingDelete = appID
+                        } label: {
+                            Label("Delete App ID".loc, systemImage: "trash")
                         }
                     }
                 }
             }
         }
     }
+
+    // MARK: Actions
 
     func refreshButtonClicked() async {
         guard !isRefreshing else { return }
@@ -370,8 +602,9 @@ struct AppIDView : View {
 
     func quickEnable(_ model: AppIDModel) async {
         do {
-            try await model.addIncreasedMemory()
-            Haptics.success()
+            let missing = sharedModel.selectedCapabilities.filter { !model.has($0) }
+            try await model.apply(missing)
+            if model.failures.isEmpty { Haptics.success() } else { Haptics.warning() }
             viewModel.objectWillChange.send()
         } catch {
             Haptics.error()
@@ -381,10 +614,25 @@ struct AppIDView : View {
     }
 
     func enableAll() async {
-        let failures = await viewModel.enableAll()
+        let failures = await viewModel.enableAll(sharedModel.selectedCapabilities)
+        report(failures, success: "All App IDs now have the selected capabilities. Refresh or reinstall the apps in SideStore / AltStore.".loc)
+    }
+
+    func delete(_ model: AppIDModel) async {
+        pendingDelete = nil
+        let failures = await viewModel.delete([model])
+        report(failures, success: "Deleted %@.".localizeWithFormat(model.bundleID))
+    }
+
+    func deleteExpired() async {
+        let failures = await viewModel.delete(viewModel.expiredAppIDs)
+        report(failures, success: "Expired App IDs deleted.".loc)
+    }
+
+    private func report(_ failures: [(String, Error)], success: String) {
         if failures.isEmpty {
             Haptics.success()
-            batchSummary = "All App IDs now have Increased Memory Limit. Refresh or reinstall the apps in SideStore / AltStore.".loc
+            batchSummary = success
         } else {
             Haptics.warning()
             let list = failures.map { "• \($0.0): \($0.1.localizedDescription)" }.joined(separator: "\n")
@@ -401,8 +649,8 @@ private struct AppIDRow: View {
     var body: some View {
         HStack(spacing: 12) {
             IconBadge(systemImage: model.isEnabled ? "bolt.fill" : "app.fill",
-                      tint: model.isEnabled ? .green : Theme.accent2)
-            VStack(alignment: .leading, spacing: 2) {
+                      tint: model.isExpired ? Color.gray : (model.isEnabled ? Color.green : Theme.accent2))
+            VStack(alignment: .leading, spacing: 3) {
                 Text(model.displayName)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.primary)
@@ -412,6 +660,20 @@ private struct AppIDRow: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
+                HStack(spacing: 6) {
+                    if let left = ExpiryFormat.remaining(until: model.expirationDate) {
+                        Label(left, systemImage: "clock")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(ExpiryFormat.color(until: model.expirationDate))
+                            .labelStyle(.titleAndIcon)
+                    }
+                    ForEach(Capability.all.filter { model.has($0.id) }) { capability in
+                        Image(systemName: capability.systemImage)
+                            .font(.caption2)
+                            .foregroundStyle(capability.tint)
+                            .accessibilityLabel(capability.localizedName)
+                    }
+                }
             }
             Spacer(minLength: 8)
             if model.isWorking {

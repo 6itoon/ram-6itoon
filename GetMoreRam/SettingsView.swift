@@ -5,6 +5,7 @@
 
 import SwiftUI
 import UniformTypeIdentifiers
+import UIKit
 import StosSign_API
 import StosSign_Auth
 import StosSign_Common
@@ -28,6 +29,7 @@ struct SettingsView: View {
     @State private var clientInfoText = ""
     @State private var confirmCleanUp = false
     @State private var toast: String?
+    @Environment(\.openURL) private var openURL
 
     private var selectedPreset: AnisetteServerOption? {
         let current = AnisetteServers.normalized(sharedModel.anisetteServerURL).lowercased()
@@ -54,8 +56,10 @@ struct SettingsView: View {
                     header.cascadeItem(0)
                     accountCard.cascadeItem(1)
                     anisetteCard.cascadeItem(2)
-                    troubleshootingCard.cascadeItem(3)
-                    creditsCard.cascadeItem(4)
+                    sourceCard.cascadeItem(3)
+                    remindersCard.cascadeItem(4)
+                    troubleshootingCard.cascadeItem(5)
+                    creditsCard.cascadeItem(6)
                     Text("ram 6itoon %@".localizeWithFormat(appVersion))
                         .font(.caption)
                         .foregroundStyle(.tertiary)
@@ -375,6 +379,109 @@ struct SettingsView: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
+        }
+    }
+
+    // MARK: Source & reminders
+
+    static let sourceURL = "https://raw.githubusercontent.com/6itoon/ram-6itoon/main/source.json"
+
+    private func openSource(scheme: String) {
+        let encoded = Self.sourceURL.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? Self.sourceURL
+        guard let url = URL(string: "\(scheme)://source?url=\(encoded)") else { return }
+        openURL(url) { accepted in
+            if !accepted {
+                UIPasteboard.general.string = Self.sourceURL
+                showToast("App not installed — source link copied".loc)
+            }
+        }
+    }
+
+    private var sourceCard: some View {
+        PanelCard {
+            VStack(alignment: .leading, spacing: 14) {
+                SectionTitle(title: "Updates".loc, systemImage: "arrow.down.app.fill")
+                Text("Add the ram 6itoon source to SideStore or AltStore and new versions arrive there by themselves.".loc)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                HStack(spacing: 10) {
+                    Button {
+                        openSource(scheme: "sidestore")
+                    } label: {
+                        Label("SideStore", systemImage: "plus.app")
+                    }
+                    .buttonStyle(SecondaryButtonStyle())
+
+                    Button {
+                        openSource(scheme: "altstore")
+                    } label: {
+                        Label("AltStore", systemImage: "plus.app")
+                    }
+                    .buttonStyle(SecondaryButtonStyle())
+                }
+
+                Button {
+                    UIPasteboard.general.string = Self.sourceURL
+                    Haptics.tap()
+                    showToast("Source link copied".loc)
+                } label: {
+                    HStack(spacing: 8) {
+                        Text(Self.sourceURL)
+                            .font(.caption.monospaced())
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        Spacer(minLength: 8)
+                        Image(systemName: "doc.on.doc")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Theme.accent2)
+                    }
+                    .fieldBackground()
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    private var remindersCard: some View {
+        PanelCard {
+            VStack(alignment: .leading, spacing: 14) {
+                SectionTitle(title: "Reminders".loc, systemImage: "bell.badge.fill")
+                Toggle(isOn: Binding(
+                    get: { sharedModel.expiryReminders },
+                    set: { newValue in Task { await setReminders(newValue) } }
+                )) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Expiry reminders".loc)
+                            .font(.subheadline.weight(.semibold))
+                        Text("A notification a day before App IDs expire, so you can refresh your apps in time.".loc)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .tint(Theme.accent2)
+            }
+        }
+    }
+
+    private func setReminders(_ on: Bool) async {
+        if on {
+            guard await ExpiryReminders.requestPermission() else {
+                sharedModel.expiryReminders = false
+                errorInfo = "Notifications are off for ram 6itoon. Turn them on in iOS Settings › Notifications.".loc
+                errorShow = true
+                return
+            }
+            sharedModel.expiryReminders = true
+            Haptics.success()
+            showToast("Reminders on — they're set when App IDs are loaded".loc)
+        } else {
+            sharedModel.expiryReminders = false
+            ExpiryReminders.cancelAll()
+            showToast("Reminders off".loc)
         }
     }
 

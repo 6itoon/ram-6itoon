@@ -35,7 +35,10 @@ You sign in with the same Apple ID used to sideload the target app, refresh App 
 | **Up-to-date Anisette list** | lillq (Pool) by default + Mac ADI servers (SideStore New, jkcoxson, iLoader, StikStore), each tagged with its ADI library |
 | **Server tester** | Checks every server, shows latency, one tap to use the fastest |
 | **Identity per ADI library** | Switching servers no longer breaks with -45061; switching back doesn't need a new 2FA code |
-| **Enable All** | Add Increased Memory Limit to every App ID in one go |
+| **More capabilities** | Increased Memory Limit, **Extended Virtual Addressing** (Dolphin, UTM, MeloNX) and Increased Debugging Memory Limit |
+| **Enable All** | Add the selected capabilities to every App ID in one go |
+| **SideStore / AltStore source** | Add the source once and updates arrive automatically |
+| **Weekly limit & expiry** | Free-account App ID limit tracker, expiry countdown, reminders, delete App IDs |
 | **Search & status** | Search App IDs, see which already have the entitlement, pull to refresh, copy bundle ID |
 | **Logs** | In-app log viewer with share/copy, personal data redacted |
 | **Friendly errors** | Known Apple error codes come with a plain-language fix |
@@ -68,6 +71,16 @@ Or build from source — GitHub Actions produces a fakesigned IPA on every push 
 
 ---
 
+## SideStore / AltStore source
+
+Add this source in SideStore or AltStore (or tap **Settings › Updates** in the app):
+
+```
+https://raw.githubusercontent.com/6itoon/ram-6itoon/main/source.json
+```
+
+---
+
 ## If login fails
 
 1. Settings › Anisette › **Test Servers** and use the fastest *recommended* one (lillq or a Mac ADI server)
@@ -96,6 +109,12 @@ Android ADI servers (`ani.sidestore.io`, …) no longer work for sign-in: Apple 
 ---
 
 ## Changelog
+
+### 1.2
+- **New:** Extended Virtual Addressing and Increased Debugging Memory Limit, capability picker
+- **New:** SideStore / AltStore source, updated on every release
+- **New:** weekly App ID limit, expiry countdown and reminders, delete App IDs
+- **Improved:** fresh anisette data before every request
 
 ### 1.1
 - **Fixed:** the client time sent to Apple was local time marked as UTC — off by your timezone (3:30 h in Iran), breaking sign-in

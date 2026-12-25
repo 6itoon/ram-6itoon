@@ -1,0 +1,44 @@
+{
+  "name": "ram 6itoon",
+  "identifier": "com.6itoon.ram.source",
+  "subtitle": "Increased Memory Limit & Extended Virtual Addressing for sideloaded apps",
+  "description": "Official source of ram 6itoon. Adds Increased Memory Limit, Extended Virtual Addressing and Increased Debugging Memory Limit to your App IDs, right on your iPhone.",
+  "iconURL": "https://raw.githubusercontent.com/6itoon/ram-6itoon/main/GetMoreRam/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
+  "website": "https://github.com/6itoon/ram-6itoon",
+  "tintColor": "#2170F5",
+  "featuredApps": ["com.aigch.getMoreRam"],
+  "apps": [
+    {
+      "name": "ram 6itoon",
+      "bundleIdentifier": "com.aigch.getMoreRam",
+      "developerName": "6itoon",
+      "subtitle": "More RAM for sideloaded apps",
+      "localizedDescription": "Add Increased Memory Limit, Extended Virtual Addressing and Increased Debugging Memory Limit to your App IDs without Xcode. Includes an anisette server tester, weekly App ID limit tracker, expiry reminders and a Persian UI.",
+      "iconURL": "https://raw.githubusercontent.com/6itoon/ram-6itoon/main/GetMoreRam/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
+      "tintColor": "#2170F5",
+      "category": "utilities",
+      "screenshots": [],
+      "versions": [
+        {
+          "version": "1.1",
+          "buildVersion": "2",
+          "date": "2026-12-03T00:05:29Z",
+          "localizedDescription": "Sign-in fixes (UTC client time, anisette identity per ADI library, new server list), server tester, Enable All, search, logs and Persian UI.",
+          "downloadURL": "https://github.com/6itoon/ram-6itoon/releases/download/nightly/ram-6itoon.ipa",
+          "size": 11791942,
+          "minOSVersion": "17.0"
+        }
+      ],
+      "version": "1.1",
+      "versionDate": "2026-12-03T00:05:29Z",
+      "versionDescription": "Sign-in fixes, server tester, Enable All, search, logs and Persian UI.",
+      "downloadURL": "https://github.com/6itoon/ram-6itoon/releases/download/nightly/ram-6itoon.ipa",
+      "size": 11791942,
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {}
+      }
+    }
+  ],
+  "news": []
+}

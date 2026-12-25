@@ -252,23 +252,74 @@ class SharedModel: ObservableObject {
         AnisetteDataHelper.shared.resetClientInfo()
     }
 
-    // MARK: Enabled bundle IDs
+    // MARK: Capabilities
 
+    /// Capabilities added by this app, per team and bundle ID:
+    /// "TEAMID|bundle.id|CAPABILITY", newline-separated. Lines from 1.1 have
+    /// no capability part and mean Increased Memory Limit.
     private var enabledSet: Set<String> {
         Set(enabledBundleIDsRaw.split(separator: "\n").map(String.init))
     }
 
-    func isMarkedEnabled(_ bundleID: String) -> Bool {
-        guard let team else { return false }
-        return enabledSet.contains("\(team.identifier)|\(bundleID)")
+    func markedCapabilities(_ bundleID: String) -> Set<String> {
+        guard let team else { return [] }
+        let prefix = "\(team.identifier)|\(bundleID)"
+        var result = Set<String>()
+        for line in enabledSet where line == prefix || line.hasPrefix(prefix + "|") {
+            if line == prefix {
+                result.insert(Capability.increasedMemory.id)
+            } else {
+                result.insert(String(line.dropFirst(prefix.count + 1)))
+            }
+        }
+        return result
     }
 
-    func markEnabled(_ bundleID: String) {
+    func markEnabled(_ bundleID: String, capability: String) {
         guard let team else { return }
         var set = enabledSet
-        set.insert("\(team.identifier)|\(bundleID)")
+        set.insert("\(team.identifier)|\(bundleID)|\(capability)")
         enabledBundleIDsRaw = set.sorted().joined(separator: "\n")
         objectWillChange.send()
+    }
+
+    func forgetMarks(_ bundleID: String) {
+        guard let team else { return }
+        let prefix = "\(team.identifier)|\(bundleID)"
+        enabledBundleIDsRaw = enabledSet
+            .filter { $0 != prefix && !$0.hasPrefix(prefix + "|") }
+            .sorted().joined(separator: "\n")
+        objectWillChange.send()
+    }
+
+    /// Capabilities chosen for "Apply" and "Enable All", comma-separated.
+    @AppStorage("SelectedCapabilities") var selectedCapabilitiesRaw = Capability.defaultIDs.joined(separator: ",")
+
+    var selectedCapabilities: [String] {
+        let chosen = Set(selectedCapabilitiesRaw.split(separator: ",").map(String.init))
+        return Capability.all.map(\.id).filter { chosen.contains($0) }
+    }
+
+    func setCapability(_ id: String, selected: Bool) {
+        var chosen = Set(selectedCapabilities)
+        if selected { chosen.insert(id) } else { chosen.remove(id) }
+        if chosen.isEmpty { chosen.insert(Capability.increasedMemory.id) }
+        selectedCapabilitiesRaw = Capability.all.map(\.id).filter { chosen.contains($0) }.joined(separator: ",")
+        objectWillChange.send()
+    }
+
+    // MARK: Reminders
+
+    @AppStorage("ExpiryReminders") var expiryReminders = false
+
+    /// Gives the session fresh anisette data. The one-time password in it
+    /// expires within minutes, so a long session or a batch would otherwise
+    /// start failing (idea from SideInstaller's per-request headers).
+    func refreshAnisette() async {
+        guard let session else { return }
+        if let fresh = try? await AnisetteDataHelper.shared.getAnisetteData() {
+            session.anisetteData = fresh
+        }
     }
 
     func signOut() {
