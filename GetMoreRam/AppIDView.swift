@@ -290,13 +290,13 @@ struct AppIDView : View {
                                 subtitle: "Memory & emulator capabilities".loc) {
                         HStack(spacing: 8) {
                             StatusPill(
-                                text: "\(viewModel.appIDs.count) " + "App IDs".loc,
+                                text: viewModel.appIDs.count.formatted() + " " + "App IDs".loc,
                                 systemImage: "number",
                                 color: Theme.accent2
                             )
                             if !viewModel.appIDs.isEmpty {
                                 StatusPill(
-                                    text: "\(viewModel.enabledCount) " + "Enabled".loc,
+                                    text: viewModel.enabledCount.formatted() + " " + "Enabled".loc,
                                     systemImage: "bolt.fill",
                                     color: .green
                                 )

@@ -164,7 +164,8 @@ extension String: @retroactive LocalizedError {
     }
 
     func localizeWithFormat(_ arguments: CVarArg...) -> String{
-        String(format: self.loc, arguments: arguments)
+        // With the locale, so digits match the ones SwiftUI writes itself.
+        String(format: self.loc, locale: Locale.current, arguments: arguments)
     }
 }
 
@@ -383,7 +384,11 @@ extension Error {
 /// Plain-language advice for the sign-in errors people actually hit.
 enum ErrorHints {
     static func hint(for text: String) -> String? {
-        let t = text.lowercased()
+        // Codes may have been written in Persian digits.
+        let t = String(text.lowercased().map { character -> Character in
+            guard let digit = character.wholeNumberValue, (0...9).contains(digit) else { return character }
+            return Character(String(digit))
+        })
         if t.contains("-20970") {
             return "Apple doesn't know this Apple ID; the password wasn't checked. Look for a typo in the address and enter it in full, as in name@icloud.com. Many tries in a row can lock the account.".loc
         }

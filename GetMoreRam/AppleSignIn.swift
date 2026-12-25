@@ -41,17 +41,20 @@ enum AppleSignIn {
         return result.lowercased()
     }
 
-    /// Signs in. `anisette` is asked again after the 2FA code, because the
-    /// one-time password in its data expires while the code is being typed.
+    /// Signs in. After the 2FA code `refreshed` gives new data for the same
+    /// device, because the one-time password in it expires while the code is
+    /// being typed. It must not move to another server: Apple trusts the
+    /// device the code was entered for.
     static func signIn(
         appleID: String,
         password: String,
         anisette: () async throws -> AnisetteData,
+        refreshed: () async -> AnisetteData?,
         verificationHandler: @escaping (@escaping (String?) -> Void) async -> Void
     ) async throws -> (Account, AppleAPISession) {
         var codeEntered = false
+        var anisetteData = try await anisette()
         while true {
-            let anisetteData = try await anisette()
             let proof = try await passwordExchange(appleID: appleID, password: password, anisetteData: anisetteData)
 
             if let secondFactor = proof.secondFactor, !codeEntered {
@@ -65,6 +68,7 @@ enum AppleSignIn {
                         anisetteData: anisetteData, verificationHandler: verificationHandler)
                 }
                 codeEntered = true
+                anisetteData = await refreshed() ?? anisetteData
                 continue
             }
 
@@ -186,7 +190,15 @@ enum AppleSignIn {
         request.setValue(AnisetteDataHelper.shared.userAgent ?? AnisetteDataHelper.currentMacUserAgent, forHTTPHeaderField: "User-Agent")
         for (name, value) in appHeaders { request.setValue(value, forHTTPHeaderField: name) }
 
-        let (data, response) = try await AppleAPI.shared.session.data(for: request)
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await AppleAPI.shared.session.data(for: request)
+        } catch let error as URLError where error.code == .networkConnectionLost && parameters["o"] as? String == "init" {
+            // Dropped, e.g. while the app was in the background. The first
+            // request can be repeated; the second one uses up its ticket.
+            (data, response) = try await AppleAPI.shared.session.data(for: request)
+        }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard let plist = (try? PropertyListSerialization.propertyList(from: data, format: nil)) as? [String: Any],
               let body = plist["Response"] as? [String: Any],

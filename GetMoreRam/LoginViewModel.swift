@@ -187,7 +187,11 @@ class LoginViewModel: ObservableObject {
                     }
                     onSecondServer = true
                     identities = 1
+                    // Not reset below: this kind of server may have an
+                    // identity saved that Apple took before.
+                    AnisetteDataHelper.shared.log("Moving on to \(next.name)")
                     model.applyAnisetteServer(next.url)
+                    continue
                 }
                 AnisetteDataHelper.shared.log("Apple refused this identity (\(code)), making another (\(identities)/\(Self.maxIdentities))")
                 progress = "Apple refuses most new device identities at the moment. Trying another… (%d)".localizeWithFormat(identities + (onSecondServer ? Self.maxIdentities : 0))
@@ -227,6 +231,8 @@ class LoginViewModel: ObservableObject {
             let anisetteData = try await anisetteDataFromAnyServer()
             try checkCancellation()
             return anisetteData
+        }, refreshed: {
+            try? await AnisetteDataHelper.shared.getAnisetteData()
         }, verificationHandler: { [weak self] completionHandler in
             guard let self else {
                 completionHandler(nil)
