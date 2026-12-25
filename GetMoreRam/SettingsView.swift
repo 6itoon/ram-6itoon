@@ -584,6 +584,19 @@ struct SettingsView: View {
                     .buttonStyle(PrimaryButtonStyle())
                     .disabled(continueButtonDisabled)
 
+                    if !viewModel.progress.isEmpty {
+                        CalloutCard(tint: Theme.accent2) {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(viewModel.progress)
+                                    .font(.subheadline.weight(.semibold))
+                                Text("This can take a few minutes the first time. Keep the app open; later sign-ins are quick.".loc)
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                            }
+                            .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+
                     if !viewModel.logs.isEmpty {
                         PanelCard {
                             VStack(alignment: .leading, spacing: 12) {

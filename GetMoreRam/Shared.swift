@@ -348,16 +348,18 @@ extension Error {
             lines.append(nsError.localizedDescription)
         }
 
-        if let failureReason = localizedError?.failureReason, !failureReason.isEmpty {
+        // StosSign's reason only repeats its description.
+        let isAppleError = self is AppleAPIError
+        if !isAppleError, let failureReason = localizedError?.failureReason, !failureReason.isEmpty {
             lines.append("Reason: \(failureReason)")
         }
 
-        if let recoverySuggestion = localizedError?.recoverySuggestion, !recoverySuggestion.isEmpty {
+        if !isAppleError, let recoverySuggestion = localizedError?.recoverySuggestion, !recoverySuggestion.isEmpty {
             lines.append("Suggestion: \(recoverySuggestion)")
         }
 
         // A plain String error bridges to a meaningless NSError; skip that noise.
-        if !(self is String) {
+        if !(self is String), !isAppleError {
             let nsError = self as NSError
             if nsError.domain != NSCocoaErrorDomain || nsError.code != 0 {
                 lines.append("Domain: \(nsError.domain)")
@@ -382,8 +384,11 @@ extension Error {
 enum ErrorHints {
     static func hint(for text: String) -> String? {
         let t = text.lowercased()
+        if t.contains("-20970") {
+            return "Apple doesn't know this Apple ID; the password wasn't checked. Look for a typo in the address and enter it in full, as in name@icloud.com. Many tries in a row can lock the account.".loc
+        }
         if t.contains("-29004") {
-            return "Apple refused every new device identity this time, which happens at random since December 2026. Try again in a few minutes, or choose another Mac ADI server.".loc
+            return "Apple refused every new device identity this time; since December 2026 it takes only a few of them, at random. Nothing is wrong with your account. Try again.".loc
         }
         if t.contains("-80046") {
             return "Apple refuses this anisette server's kind (Android ADI). Pick a Mac ADI server in Settings › Anisette, then sign in again.".loc
@@ -400,7 +405,7 @@ enum ErrorHints {
         if t.contains("-22410") || t.contains("-45061") || t.contains("adi_pb too large") || t.contains("not provisioned") {
             return "The anisette identity doesn't fit this server. Use Troubleshooting › Reset Anisette Identity, then sign in again.".loc
         }
-        if t.contains("-20101") || (t.contains("incorrect") && t.contains("password")) {
+        if t.contains("incorrect credentials") || t.contains("-20101") || (t.contains("incorrect") && t.contains("password")) {
             return "The Apple ID or password is wrong.".loc
         }
         if t.contains("incorrect verification code") || t.contains("-21669") {
