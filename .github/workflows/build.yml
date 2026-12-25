@@ -20,7 +20,8 @@ concurrency:
 jobs:
   build:
     name: Build using xcodebuild command
-    runs-on: macos-latest
+    # Intel pool: the arm64 one (macos-latest) often has no free runner.
+    runs-on: macos-26-intel
     env:
       scheme: GetMoreRam
       archive_path: archive
