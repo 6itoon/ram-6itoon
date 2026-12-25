@@ -6,7 +6,9 @@
   "iconURL": "https://raw.githubusercontent.com/6itoon/ram-6itoon/main/GetMoreRam/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
   "website": "https://github.com/6itoon/ram-6itoon",
   "tintColor": "#2170F5",
-  "featuredApps": ["com.aigch.getMoreRam"],
+  "featuredApps": [
+    "com.aigch.getMoreRam"
+  ],
   "apps": [
     {
       "name": "ram 6itoon",
@@ -20,6 +22,15 @@
       "screenshots": [],
       "versions": [
         {
+          "version": "1.2",
+          "buildVersion": "3",
+          "date": "2026-12-25T14:14:58Z",
+          "localizedDescription": "- New: Extended Virtual Addressing and Increased Debugging Memory Limit, with a capability picker. Each capability is requested on its own.\n- New: SideStore / AltStore source (source.json, updated automatically on every release) and one-tap \"Add source\" buttons.\n- New: weekly App ID limit tracker for free accounts, expiry countdown, expiry reminders (notifications), and deleting App IDs.\n- Improved: fresh anisette data before every request, so long sessions and batches no longer fail.\n- Requires iOS 17+.",
+          "downloadURL": "https://github.com/6itoon/ram-6itoon/releases/download/v1.2/ram-6itoon-v1.2.ipa",
+          "size": 11871954,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.1",
           "buildVersion": "2",
           "date": "2026-12-03T00:05:29Z",
@@ -29,11 +40,11 @@
           "minOSVersion": "17.0"
         }
       ],
-      "version": "1.1",
-      "versionDate": "2026-12-03T00:05:29Z",
-      "versionDescription": "Sign-in fixes, server tester, Enable All, search, logs and Persian UI.",
-      "downloadURL": "https://github.com/6itoon/ram-6itoon/releases/download/nightly/ram-6itoon.ipa",
-      "size": 11791942,
+      "version": "1.2",
+      "versionDate": "2026-12-25T14:14:58Z",
+      "versionDescription": "- New: Extended Virtual Addressing and Increased Debugging Memory Limit, with a capability picker. Each capability is requested on its own.\n- New: SideStore / AltStore source (source.json, updated automatically on every release) and one-tap \"Add source\" buttons.\n- New: weekly App ID limit tracker for free accounts, expiry countdown, expiry reminders (notifications), and deleting App IDs.\n- Improved: fresh anisette data before every request, so long sessions and batches no longer fail.\n- Requires iOS 17+.",
+      "downloadURL": "https://github.com/6itoon/ram-6itoon/releases/download/v1.2/ram-6itoon-v1.2.ipa",
+      "size": 11871954,
       "appPermissions": {
         "entitlements": [],
         "privacy": {}
