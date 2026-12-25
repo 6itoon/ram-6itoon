@@ -113,6 +113,9 @@ Android ADI servers (`ani.sidestore.io`, …) no longer work for sign-in: Apple 
 
 ## Changelog
 
+### 1.4.2
+- **Fixed:** the password field always opens a Latin keyboard
+
 ### 1.4.1
 - **Improved:** the server fallback tries the reachable servers first
 - **Fixed:** scrolled text ran through the status bar
