@@ -9,7 +9,7 @@ final class RamTests: XCTestCase {
     func launch(_ lang: String = "en", _ locale: String = "en_US", env: [String: String] = [:]) {
         app = XCUIApplication(bundleIdentifier: "com.aigch.getMoreRam")
         app.launchArguments = ["-AppleLanguages", "(\(lang))", "-AppleLocale", locale]
-        app.launchEnvironment = env.merging(["RESET": "1"]) { a, _ in a }
+        app.launchEnvironment = env.merging(["RESET": "1", "STILL": self.name.contains("test1") ? "0" : "1"]) { a, _ in a }
         app.launch()
         sleep(2)
     }
@@ -44,7 +44,7 @@ final class RamTests: XCTestCase {
         button(cont).tap()
         let c = app.textFields["000000"].firstMatch
         check(c.waitForExistence(timeout: 8), "code field appears")
-        c.tap(); c.typeText(code)
+        c.tap(); sleep(2); c.typeText(code)
         shot("code")
         button(verify).tap()
     }

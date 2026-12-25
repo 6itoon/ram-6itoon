@@ -71,3 +71,6 @@ edit(g+'GetMoreRamApp.swift',[('    init() {\n','''    init() {
             UserDefaults.standard.set(ProcessInfo.processInfo.environment["MIGRATED"] == "1", forKey: "MigratedLillq2026_12")
         }
 ''')])
+
+# Drawing the animated background on a Mac without a GPU starves the tests.
+edit(g+'Theme.swift',[('paused: reduceMotion || scenePhase != .active','paused: ProcessInfo.processInfo.environment["STILL"] == "1" || reduceMotion || scenePhase != .active')])
