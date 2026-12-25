@@ -22,6 +22,15 @@
       "screenshots": [],
       "versions": [
         {
+          "version": "1.3.2",
+          "buildVersion": "6",
+          "date": "2026-12-25T16:24:32Z",
+          "localizedDescription": "- Fixed: expiry reminders no longer depend on the device calendar (Persian calendar).\n- Fixed: an App ID with only Extended Virtual Addressing showed as not enabled.\n- Fixed: signing out closes the open App ID page; Cancel stops anisette provisioning at once.\n- Fixed: leftover result messages, a false \"Server changed\", and reminders left after turning them off.\n- Improved: clearer help for wrong codes, locked Apple IDs and rejected anisette data; keychain failures are logged.\n- Requires iOS 17+.",
+          "downloadURL": "https://github.com/6itoon/ram-6itoon/releases/download/v1.3.2/ram-6itoon-v1.3.2.ipa",
+          "size": 11921162,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.3.1",
           "buildVersion": "5",
           "date": "2026-12-25T15:02:19Z",
@@ -49,11 +58,11 @@
           "minOSVersion": "17.0"
         }
       ],
-      "version": "1.3.1",
-      "versionDate": "2026-12-25T15:02:19Z",
-      "versionDescription": "- New in 1.3.1: no more false success messages when deleting or signing out during Enable All; a refresh no longer loses a running change; Cancel stops a sign-in at once.\n- Fixed: sign-in errors were hidden behind the sign-in sheet; the team picker could fail to open; Cancel at the last moment still signed in.\n- Fixed: verification codes typed with a Persian or Arabic keyboard were rejected; slow code entry made sign-in fail.\n- Fixed: an App ID that expired and was made again still showed as enabled, and Enable All skipped it.\n- Fixed: Apple's reason for refusing a capability is shown; pull to refresh no longer ends in \"cancelled\".\n- Fixed: overlapping anisette requests and server changes could mix up identities.\n- Fixed: reminders start right away, are removed with a deleted App ID, and show while the app is open.\n- Improved: the weekly App ID limit uses Apple's own number when available; less battery use; team IDs are redacted from logs.\n- After updating, tap Enable All once: the \"Enabled\" marks are rebuilt.\n- Requires iOS 17+.",
-      "downloadURL": "https://github.com/6itoon/ram-6itoon/releases/download/v1.3.1/ram-6itoon-v1.3.1.ipa",
-      "size": 11918761,
+      "version": "1.3.2",
+      "versionDate": "2026-12-25T16:24:32Z",
+      "versionDescription": "- Fixed: expiry reminders no longer depend on the device calendar (Persian calendar).\n- Fixed: an App ID with only Extended Virtual Addressing showed as not enabled.\n- Fixed: signing out closes the open App ID page; Cancel stops anisette provisioning at once.\n- Fixed: leftover result messages, a false \"Server changed\", and reminders left after turning them off.\n- Improved: clearer help for wrong codes, locked Apple IDs and rejected anisette data; keychain failures are logged.\n- Requires iOS 17+.",
+      "downloadURL": "https://github.com/6itoon/ram-6itoon/releases/download/v1.3.2/ram-6itoon-v1.3.2.ipa",
+      "size": 11921162,
       "appPermissions": {
         "entitlements": [],
         "privacy": {}
