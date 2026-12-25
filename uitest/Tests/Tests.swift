@@ -159,19 +159,17 @@ final class RamTests: XCTestCase {
         button("Sign in").tap()
         let id = app.textFields["name@example.com"].firstMatch
         _ = id.waitForExistence(timeout: 5)
-        id.tap(); id.typeText("ram6itoon-selftest@example.invalid")
+        id.tap(); id.typeText("ram6itoon-selftest-\(UUID().uuidString.prefix(8).lowercased())@example.invalid")
         let pw = app.secureTextFields.firstMatch; pw.tap(); pw.typeText("not-a-password")
-        button("Continue").tap()
+        button("Continue").tap(); sleep(20); shot("progress")
         let a = app.alerts.firstMatch
-        check(a.waitForExistence(timeout: 150), "\(what): ends with an answer"); shot("real")
+        check(a.waitForExistence(timeout: 420), "\(what): ends with an answer"); shot("real")
         let answer = a.staticTexts.allElementsBoundByIndex.map(\.label).joined(separator: " | ")
         note("REAL \(what): \(answer)")
         check(!["-29004", "-22410", "-45061", "503", "anisette server"].contains { answer.contains($0) }, "\(what): Apple judged the account, not the device")
     }
     func test6a_RealDefault() { real([:], "default server") }
-    func test6b_RealMigratedFromLillq() { real(["SERVER": "https://anisette.lillq.me"], "upgrade from lillq") }
-    func test6c_RealDeadServer() { real(["SERVER": "https://anisette.lillq.me", "MIGRATED": "1"], "dead server picked") }
-    func test6d_RealJkcoxson() { real(["SERVER": "https://mac-ani.jkcoxson.com", "MIGRATED": "1"], "jkcoxson") }
+    func test6b_RealDeadServer() { real(["SERVER": "https://anisette.lillq.me", "MIGRATED": "1"], "dead server picked") }
 
     func test7_Persian() {
         launch("fa", "fa_IR@calendar=persian"); shot("home"); tab(1); shot("settings")

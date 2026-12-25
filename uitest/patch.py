@@ -34,7 +34,7 @@ enum Mock {
 }
 ''')
 edit(g+'LoginViewModel.swift',[
-('        let anisetteData = try await anisetteDataFromAnyServer()','''        if appleID == "mock@test.dev" {
+('        try await AppleSignIn.signIn(appleID: appleID','''        if appleID == "mock@test.dev" {
             Mock.on = true
             try await Task.sleep(nanoseconds: 1_000_000_000)
             let code: String? = await withCheckedContinuation { c in self.prepareForVerification { c.resume(returning: $0) } }
@@ -42,7 +42,7 @@ edit(g+'LoginViewModel.swift',[
             guard code == "123456" else { throw AppleAPIError.incorrectVerificationCode }
             return (Mock.account, Mock.session)
         }
-        let anisetteData = try await anisetteDataFromAnyServer()'''),
+        return try await AppleSignIn.signIn(appleID: appleID'''),
 ('        do {\n            return try await AppleAPI.shared.fetchTeamsForAccount','        if Mock.on { return Mock.teams }\n        do {\n            return try await AppleAPI.shared.fetchTeamsForAccount'),
 ])
 edit(g+'PortalAPI.swift',[
