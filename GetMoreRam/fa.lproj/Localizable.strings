@@ -190,3 +190,6 @@
 "Your Apple session has expired. Sign out in Settings and sign in again." = "نشست اپل منقضی شده. از تنظیمات خارج شو و دوباره وارد شو.";
 "Your sign-in belongs to the current kind of server. After this change you need to sign in again." = "ورود فعلی‌ات به نوع سرور کنونی وابسته است. بعد از این تغییر باید دوباره وارد شوی.";
 "local_user should be a base64 encoded 16-byte identifier." = "local_user باید یک شناسه‌ی ۱۶ بایتی با کدگذاری base64 باشد.";
+"The verification code is wrong or has expired. Sign in again to get a new one." = "کد تأیید اشتباه است یا منقضی شده. دوباره وارد شو تا کد جدید بگیری.";
+"Apple has locked this Apple ID. Unlock it at iforgot.apple.com, then sign in again." = "اپل این اپل آیدی را قفل کرده. از iforgot.apple.com بازش کن و دوباره وارد شو.";
+"Apple didn't accept this server's data. Try again, or choose another server in Settings › Anisette." = "اپل داده‌ی این سرور را قبول نکرد. دوباره امتحان کن یا از تنظیمات › Anisette سرور دیگری انتخاب کن.";

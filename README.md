@@ -110,6 +110,10 @@ Android ADI servers (`ani.sidestore.io`, …) no longer work for sign-in: Apple 
 
 ## Changelog
 
+### 1.3.2
+- **Fixed:** expiry reminders with the Persian calendar; "not enabled" shown for App IDs with only Extended Virtual Addressing
+- **Fixed:** signing out closes the open App ID page; Cancel stops anisette provisioning at once
+
 ### 1.3.1
 - **Fixed:** false success messages when deleting or signing out during Enable All
 - **Fixed:** a refresh lost the outcome of a running change; Cancel now stops a sign-in at once

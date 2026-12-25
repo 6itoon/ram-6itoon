@@ -381,6 +381,15 @@ enum ErrorHints {
         if t.contains("-20101") || (t.contains("incorrect") && t.contains("password")) {
             return "The Apple ID or password is wrong.".loc
         }
+        if t.contains("incorrect verification code") || t.contains("-21669") {
+            return "The verification code is wrong or has expired. Sign in again to get a new one.".loc
+        }
+        if t.contains("locked account") || t.contains("-20209") {
+            return "Apple has locked this Apple ID. Unlock it at iforgot.apple.com, then sign in again.".loc
+        }
+        if t.contains("invalid anisette data") || t.contains("-22421") {
+            return "Apple didn't accept this server's data. Try again, or choose another server in Settings › Anisette.".loc
+        }
         if t.contains("-36607") || t.contains("timed out") || t.contains("-1001") {
             return "The network timed out. Check your connection or try another anisette server.".loc
         }

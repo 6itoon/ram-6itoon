@@ -186,6 +186,10 @@ struct AppIDEditView : View {
         .background(AppBackground())
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
+        .onChange(of: sharedModel.isLogin) { _, loggedIn in
+            // This App ID belongs to the account that was just left.
+            if !loggedIn { dismiss() }
+        }
         .alert("Error".loc, isPresented: $errorShow) {
             Button("OK".loc, action: {})
         } message: {
@@ -617,6 +621,7 @@ struct AppIDView : View {
     func refreshButtonClicked() async {
         guard !isRefreshing, viewModel.batchProgress == nil else { return }
         isRefreshing = true
+        batchSummary = nil
         defer { isRefreshing = false }
         do {
             try await viewModel.fetchAppIDs()

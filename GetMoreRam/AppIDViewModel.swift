@@ -46,8 +46,9 @@ class AppIDModel : ObservableObject, Hashable, Identifiable {
         return date <= Date()
     }
 
-    /// Kept for the list's "Enabled" count: Increased Memory Limit is on.
-    var isEnabled: Bool { enabledCapabilities.contains(Capability.increasedMemory.id) }
+    /// At least one capability is on. Not tied to Increased Memory Limit,
+    /// which can be deselected.
+    var isEnabled: Bool { !enabledCapabilities.isEmpty }
 
     func has(_ capability: String) -> Bool { enabledCapabilities.contains(capability) }
 
@@ -225,6 +226,8 @@ class AppIDViewModel : ObservableObject {
                 failures.append((model.bundleID, "Please Login First".loc as Error))
                 break
             }
+            // Deleted from its own screen while the batch was running.
+            guard appIDs.contains(where: { $0.id == model.id }) else { continue }
             do {
                 let missing = capabilities.filter { !model.has($0) }
                 try await model.apply(missing)
@@ -369,6 +372,8 @@ enum ExpiryReminders {
         let byDay = Dictionary(grouping: entries.filter { $0.expires > Date() }) { calendar.startOfDay(for: $0.expires) }
 
         for (day, models) in byDay.sorted(by: { $0.key < $1.key }).prefix(20) {
+            // Turned off while these were being added.
+            guard DataManager.shared.model.expiryReminders else { return cancelAll() }
             guard let earliest = models.map(\.expires).min() else { continue }
             var fire = earliest.addingTimeInterval(-24 * 3600)
             if fire <= Date().addingTimeInterval(60) {
@@ -383,8 +388,9 @@ enum ExpiryReminders {
             content.body = "%@ expire on %@. Refresh them in SideStore / AltStore before then.".localizeWithFormat(
                 names, earliest.formatted(date: .abbreviated, time: .shortened))
             content.sound = .default
-            let components = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: fire)
-            let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
+            // By interval, not by date components: with the Persian calendar
+            // those say year 1405, which a calendar trigger can misread.
+            let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(1, fire.timeIntervalSinceNow), repeats: false)
             let id = prefix + String(Int(day.timeIntervalSince1970))
             try? await center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
         }

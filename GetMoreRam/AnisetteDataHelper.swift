@@ -173,6 +173,8 @@ final class AnisetteDataHelper
         lock.lock()
         defer { lock.unlock() }
         inFlight?.task.cancel()
+        // Cancelling the task doesn't wake a WebSocket waiting for a message.
+        if inFlight != nil { socket?.cancel(with: .goingAway, reason: nil) }
         inFlight = nil
         currentRequest = nil
     }

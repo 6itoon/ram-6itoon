@@ -169,7 +169,10 @@ fileprivate struct SystemKeychain {
         // made saves fail silently.
         attributes[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         attributes[kSecValueData as String] = data
-        SecItemAdd(attributes as CFDictionary, nil)
+        let status = SecItemAdd(attributes as CFDictionary, nil)
+        if status != errSecSuccess {
+            LogStore.shared.append("Keychain save failed for \(key) (\(status))")
+        }
     }
     
     private func deleteItem(for key: String) {

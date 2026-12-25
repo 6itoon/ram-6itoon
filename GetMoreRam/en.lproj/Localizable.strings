@@ -190,3 +190,6 @@
 "Your Apple session has expired. Sign out in Settings and sign in again." = "Your Apple session has expired. Sign out in Settings and sign in again.";
 "Your sign-in belongs to the current kind of server. After this change you need to sign in again." = "Your sign-in belongs to the current kind of server. After this change you need to sign in again.";
 "local_user should be a base64 encoded 16-byte identifier." = "local_user should be a base64 encoded 16-byte identifier.";
+"The verification code is wrong or has expired. Sign in again to get a new one." = "The verification code is wrong or has expired. Sign in again to get a new one.";
+"Apple has locked this Apple ID. Unlock it at iforgot.apple.com, then sign in again." = "Apple has locked this Apple ID. Unlock it at iforgot.apple.com, then sign in again.";
+"Apple didn't accept this server's data. Try again, or choose another server in Settings › Anisette." = "Apple didn't accept this server's data. Try again, or choose another server in Settings › Anisette.";

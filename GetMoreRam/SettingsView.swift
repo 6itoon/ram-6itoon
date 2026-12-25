@@ -724,6 +724,7 @@ struct SettingsView: View {
     }
 
     private func changeServer(_ url: String) {
+        guard AnisetteServers.normalized(url) != AnisetteServers.normalized(sharedModel.anisetteServerURL) else { return }
         if sharedModel.changingServerSignsOut(url) {
             // The menu or alert this came from is still closing.
             Task {
