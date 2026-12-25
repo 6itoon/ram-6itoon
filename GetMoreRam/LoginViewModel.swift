@@ -119,7 +119,7 @@ class LoginViewModel: ObservableObject {
             // while the app stays open.
             AnisetteDataHelper.shared.abandonCurrentRequest()
             AnisetteDataHelper.shared.resetClientInfo()
-            let (account, session) = try await signInRetryingOnce(appleID: appleID, password: password)
+            let (account, session) = try await signInRetrying(appleID: appleID, password: password)
 
             try checkCancellation()
             logging(text: "Successfully signed in")
@@ -152,23 +152,72 @@ class LoginViewModel: ObservableObject {
         if isAuthenticationCancellationRequested { throw CancellationError() }
     }
 
-    private func signInRetryingOnce(appleID: String, password: String) async throws -> (Account, AppleAPISession) {
+    /// Apple refuses about half of all newly made anisette identities since
+    /// December 2026; whether it takes one is chance, so another is made.
+    /// (Measured by SideInstaller, which gives up after six too.)
+    private static let maxIdentities = 6
+
+    private func signInRetrying(appleID: String, password: String) async throws -> (Account, AppleAPISession) {
         didSubmitCode = false
-        do {
-            return try await signIn(appleID: appleID, password: password)
-        } catch AppleAPIError.invalidAnisetteData {
-            // Typing the code can take longer than the one-time password
-            // lives. This device is trusted by then, so fresh data is enough.
-            guard didSubmitCode, !isAuthenticationCancellationRequested else {
-                throw AppleAPIError.invalidAnisetteData
+        var identitiesRefused = 0
+        var retriedClient = false
+        var retriedData = false
+        while true {
+            do {
+                return try await signIn(appleID: appleID, password: password)
+            } catch let error as AppleAPIError {
+                try checkCancellation()
+                switch error {
+                case .customError(code: -29004, message: _) where identitiesRefused + 1 < Self.maxIdentities:
+                    identitiesRefused += 1
+                    AnisetteDataHelper.shared.log("Apple refused this identity (-29004), making another (\(identitiesRefused + 1)/\(Self.maxIdentities))")
+                    AnisetteDataHelper.shared.resetADI()
+                case .customError(code: -22410, message: _) where !retriedClient:
+                    // The identity was made as another client, e.g. by SideStore.
+                    retriedClient = true
+                    AnisetteDataHelper.shared.log("The identity doesn't fit this client (-22410), making another")
+                    AnisetteDataHelper.shared.resetADI()
+                case .invalidAnisetteData where didSubmitCode && !retriedData:
+                    // Typing the code can take longer than the one-time
+                    // password lives. This device is trusted by then, so
+                    // fresh data is enough.
+                    retriedData = true
+                    AnisetteDataHelper.shared.log("Anisette data expired while entering the code, trying again")
+                default:
+                    throw error
+                }
             }
-            LogStore.shared.append("Anisette data expired while entering the code, trying again")
-            return try await signIn(appleID: appleID, password: password)
+        }
+    }
+
+    /// Anisette data from the chosen server, or from the next recommended one
+    /// if it doesn't answer. A server typed in by hand is never replaced.
+    private func anisetteDataFromAnyServer() async throws -> AnisetteData {
+        let model = DataManager.shared.model
+        let chosen = model.anisetteServerURL
+        var tried: [String] = []
+        var firstError: Error?
+        while true {
+            do {
+                return try await AnisetteDataHelper.shared.getAnisetteData(forSignIn: true)
+            } catch {
+                try checkCancellation()
+                firstError = firstError ?? error
+                tried.append(AnisetteServers.normalized(model.anisetteServerURL))
+                AnisetteDataHelper.shared.log("\(model.anisetteServerURL) failed: \(error.localizedDescription)")
+                let next = presetAnisetteServers.first { $0.library.isMac && !tried.contains($0.url) }
+                guard AnisetteServers.library(of: chosen) != .unknown, tried.count < 5, let next else {
+                    model.applyAnisetteServer(chosen)
+                    throw firstError ?? error
+                }
+                AnisetteDataHelper.shared.log("Trying \(next.name)")
+                model.applyAnisetteServer(next.url)
+            }
         }
     }
 
     private func signIn(appleID: String, password: String) async throws -> (Account, AppleAPISession) {
-        let anisetteData = try await AnisetteDataHelper.shared.getAnisetteData()
+        let anisetteData = try await anisetteDataFromAnyServer()
         try checkCancellation()
         return try await AppleAPI.shared.authenticate(appleID: appleID, password: password, anisetteData: anisetteData) { [weak self] completionHandler in
             guard let self else {

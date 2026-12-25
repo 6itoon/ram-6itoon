@@ -32,7 +32,7 @@ You sign in with the same Apple ID used to sideload the target app, refresh App 
 |--------|-------------|
 | **No Xcode** | Works entirely on-device |
 | **Sign-in that works (Dec 2026)** | Automatic client info: reports a Mac on macOS 26.6 spelled “Mac OS X” — fixes HTTP 503, -80045, -80046 and -23782 |
-| **Up-to-date Anisette list** | lillq (Pool) by default + Mac ADI servers (SideStore New, jkcoxson, iLoader, StikStore), each tagged with its ADI library |
+| **Up-to-date Anisette list** | iLoader by default + Mac ADI servers (SideStore New, StikStore, jkcoxson), each tagged with its ADI library; sign-in moves on by itself if one doesn't answer |
 | **Server tester** | Checks every server, shows latency, one tap to use the fastest |
 | **Identity per ADI library** | Switching servers no longer breaks with -45061; switching back doesn't need a new 2FA code |
 | **More capabilities** | Increased Memory Limit, **Extended Virtual Addressing** (Dolphin, UTM, MeloNX) and Increased Debugging Memory Limit |
@@ -83,7 +83,7 @@ https://raw.githubusercontent.com/6itoon/ram-6itoon/main/source.json
 
 ## If login fails
 
-1. Settings › Anisette › **Test Servers** and use the fastest *recommended* one (lillq or a Mac ADI server)
+1. Settings › Anisette › **Test Servers** and use the fastest *recommended* one (Mac ADI)
 2. Leave **Client Info** on **Automatic**
 3. Errors **-45061 / -22410 / “adi_pb too large”** → Troubleshooting › **Reset Anisette Identity**
 4. Still failing → **Clean Up Keychain**, force-quit, reopen, sign in **once**
@@ -97,18 +97,27 @@ https://raw.githubusercontent.com/6itoon/ram-6itoon/main/source.json
 
 | Name | URL | Library |
 |------|-----|---------|
-| lillq (default) | `https://anisette.lillq.me` | Pool |
+| iLoader (default) | `https://ani.iloader.app` | Mac ADI |
 | SideStore (New) | `https://new.ani.sidestore.io` | Mac ADI |
-| jkcoxson | `https://mac-ani.jkcoxson.com` | Mac ADI |
-| jkcoxson 2 | `https://ani.jkcoxson.com` | Mac ADI |
-| iLoader | `https://ani.iloader.app` | Mac ADI |
 | StikStore | `https://ani3.stikstore.app` | Mac ADI |
+| StikStore 2 | `https://ani2.stikstore.app` | Mac ADI |
+| iLoader 2 | `https://ani2.iloader.app` | Mac ADI |
+| jkcoxson | `https://mac-ani.jkcoxson.com` | Mac ADI (own identities) |
+| jkcoxson 2 | `https://ani.jkcoxson.com` | Mac ADI (own identities) |
+
+lillq's pool, the default until 1.3.2, is offline.
 
 Android ADI servers (`ani.sidestore.io`, …) no longer work for sign-in: Apple answers them with -80046.
 
 ---
 
 ## Changelog
+
+### 1.4
+- **Fixed:** sign-in through the default server: lillq's pool is offline, so the default is now iLoader and everyone still on lillq is moved
+- **Fixed:** error -29004: Apple refuses about half of all new anisette identities since December 2026; the app now makes another, up to six
+- **Fixed:** error -22410 from an identity made as another client, and -45061 between jkcoxson's and the other Mac servers
+- **New:** if the chosen server doesn't answer, sign-in tries the next recommended one
 
 ### 1.3.2
 - **Fixed:** expiry reminders with the Persian calendar; "not enabled" shown for App IDs with only Extended Virtual Addressing

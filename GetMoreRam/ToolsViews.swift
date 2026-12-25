@@ -84,7 +84,7 @@ struct ServerTesterView: View {
                         }
                     }
 
-                    Text("A server that answers isn't guaranteed to sign in; Apple currently accepts Mac ADI servers and lillq's pool.".loc)
+                    Text("A server that answers isn't guaranteed to sign in; Apple currently accepts Mac ADI servers.".loc)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)

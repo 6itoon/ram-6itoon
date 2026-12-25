@@ -312,7 +312,7 @@ struct SettingsView: View {
 
                 if AnisetteServers.library(of: sharedModel.anisetteServerURL) == .android {
                     CalloutCard(tint: .orange) {
-                        Text("Apple refuses sign-ins through Android ADI servers (-80046). Pick lillq or a Mac ADI server.".loc)
+                        Text("Apple refuses sign-ins through Android ADI servers (-80046). Pick a Mac ADI server.".loc)
                             .font(.footnote)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -347,7 +347,7 @@ struct SettingsView: View {
                 }
                 .buttonStyle(.plain)
 
-                Text("Recommended: lillq (Pool) or any Mac ADI server. Each kind of server keeps its own identity, so switching back and forth doesn't need a new 2FA code.".loc)
+                Text("Recommended: any Mac ADI server. If yours doesn't answer, sign-in tries the next one by itself. Each kind of server keeps its own identity.".loc)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
