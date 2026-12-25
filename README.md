@@ -113,7 +113,9 @@ Android ADI servers (`ani.sidestore.io`, …) no longer work for sign-in: Apple 
 
 ## Changelog
 
-### 1.4.2
+### 1.4.3
+- **Fixed:** sign-in stays on the same server after the verification code and keeps identities Apple took before
+- **Fixed:** order of Persian sentences that begin with a Latin word, mixed digits
 - **Fixed:** the password field always opens a Latin keyboard
 
 ### 1.4.1
