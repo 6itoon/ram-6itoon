@@ -168,6 +168,25 @@ final class RamTests: XCTestCase {
         note("REAL \(what): \(answer)")
         check(!["-29004", "-22410", "-45061", "503", "anisette server"].contains { answer.contains($0) }, "\(what): Apple judged the account, not the device")
     }
+    func test8_PersianPassword() {
+        launch("fa", "fa_IR@calendar=persian"); tab(1); button("ورود").tap()
+        let id = app.textFields["name@example.com"].firstMatch; _ = id.waitForExistence(timeout: 5)
+        id.tap(); sleep(1); id.typeText("mock@test.dev"); shot("kbd1")
+        let pw = app.secureTextFields.firstMatch
+        for (k, way) in ["tap", "tapagain", "coordinate"].enumerated() {
+            if way == "coordinate" { pw.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).tap() } else { pw.tap() }
+            sleep(3); shot("kbd-\(way)")
+            note("password \(way): focus=\(String(describing: pw.value(forKey: "hasKeyboardFocus"))) keyboards=\(app.keyboards.count) keys=\(app.keyboards.keys.allElementsBoundByIndex.prefix(12).map(\.label))")
+            if k == 1, app.keyboards.keys["p"].exists { app.keyboards.keys["p"].tap(); app.keyboards.keys["w"].tap() } else { app.typeText("pw") }
+            sleep(1); note("password after \(way): \(String(describing: pw.value))"); shot("typed-\(way)")
+        }
+        button("ادامه").tap()
+        check(app.textFields["000000"].firstMatch.waitForExistence(timeout: 10), "fa: password accepted")
+        let c = app.textFields["000000"].firstMatch; c.tap(); sleep(2); c.typeText("123456"); shot("code"); button("تأیید").tap()
+        check(text("Mock Free").waitForExistence(timeout: 10), "fa: team picker"); text("Mock Free").tap(); sleep(2); shot("signedin"); tab(0); sleep(2); shot("list")
+        let row = app.staticTexts["Dolphin"].firstMatch; reach(row); shot("list2"); row.tap(); sleep(1); shot("detail"); app.swipeUp(); sleep(1); shot("detail2")
+    }
+
     func test7_Persian() {
         launch("fa", "fa_IR@calendar=persian"); shot("home"); tab(1); shot("settings")
         app.swipeUp(); sleep(1); shot("settings2"); app.swipeUp(); sleep(1); shot("settings3"); app.swipeDown(); app.swipeDown(); app.swipeDown(); sleep(1)
