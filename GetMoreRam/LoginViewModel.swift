@@ -5,6 +5,7 @@
 //  Created by s s on 2025/3/15.
 //
 import SwiftUI
+import UIKit
 import StosSign_API
 import StosSign_Auth
 import StosSign_Common
@@ -25,8 +26,8 @@ class LoginViewModel: ObservableObject {
     /// redraws often and a keychain read each time is slow.
     @Published private(set) var savedAppleID: String?
 
-    /// Whether the current attempt got as far as sending a 2FA code.
-    private var didSubmitCode = false
+    /// What a long sign-in is busy with.
+    @Published private(set) var progress = ""
 
     private var verificationCodeHandler: ((String?) -> Void)?
     private var isAuthenticationCancellationRequested = false
@@ -54,7 +55,6 @@ class LoginViewModel: ObservableObject {
 
         self.verificationCodeHandler = nil
         isVerificationCodeSubmitting = true
-        didSubmitCode = true
         verificationCodeHandler(normalizedVerificationCode)
     }
 
@@ -104,10 +104,12 @@ class LoginViewModel: ObservableObject {
             isLoginInProgress = false
             isVerificationCodeSubmitting = false
             isAuthenticationCancellationRequested = false
+            progress = ""
+            UIApplication.shared.isIdleTimerDisabled = false
             AnisetteDataHelper.shared.loggingFunc = nil
         }
 
-        let appleID = self.appleID.trimmingCharacters(in: .whitespacesAndNewlines)
+        let appleID = AppleSignIn.cleaned(appleID: self.appleID)
         let password = self.password
         guard !appleID.isEmpty, !password.isEmpty else {
             throw "Enter your Apple ID and password.".loc
@@ -115,6 +117,8 @@ class LoginViewModel: ObservableObject {
 
         do {
             logging(text: "Signing in…")
+            // Finding an identity Apple takes can last a few minutes.
+            UIApplication.shared.isIdleTimerDisabled = true
             // Ask the server again which client Apple accepts; it can change
             // while the app stays open.
             AnisetteDataHelper.shared.abandonCurrentRequest()
@@ -152,40 +156,42 @@ class LoginViewModel: ObservableObject {
         if isAuthenticationCancellationRequested { throw CancellationError() }
     }
 
-    /// Apple refuses about half of all newly made anisette identities since
-    /// December 2026; whether it takes one is chance, so another is made.
-    /// (Measured by SideInstaller, which gives up after six too.)
-    private static let maxIdentities = 6
+    /// Apple refuses most newly made anisette identities with -29004: half of
+    /// them on 2026-12-24, eleven in twelve the day after (measured by
+    /// SideInstaller). Which ones is chance, so others are made, up to this
+    /// many on each of two servers. The one Apple takes is kept.
+    private static let maxIdentities = 20
 
     private func signInRetrying(appleID: String, password: String) async throws -> (Account, AppleAPISession) {
-        didSubmitCode = false
-        var identitiesRefused = 0
+        var identities = 1
+        var onSecondServer = false
         var retriedClient = false
-        var retriedData = false
         while true {
             do {
                 return try await signIn(appleID: appleID, password: password)
-            } catch let error as AppleAPIError {
+            } catch let AppleAPIError.customError(code, message) where code == -29004 || (code == -22410 && !retriedClient) {
                 try checkCancellation()
-                switch error {
-                case .customError(code: -29004, message: _) where identitiesRefused + 1 < Self.maxIdentities:
-                    identitiesRefused += 1
-                    AnisetteDataHelper.shared.log("Apple refused this identity (-29004), making another (\(identitiesRefused + 1)/\(Self.maxIdentities))")
-                    AnisetteDataHelper.shared.resetADI()
-                case .customError(code: -22410, message: _) where !retriedClient:
+                if code == -22410 {
                     // The identity was made as another client, e.g. by SideStore.
                     retriedClient = true
-                    AnisetteDataHelper.shared.log("The identity doesn't fit this client (-22410), making another")
-                    AnisetteDataHelper.shared.resetADI()
-                case .invalidAnisetteData where didSubmitCode && !retriedData:
-                    // Typing the code can take longer than the one-time
-                    // password lives. This device is trusted by then, so
-                    // fresh data is enough.
-                    retriedData = true
-                    AnisetteDataHelper.shared.log("Anisette data expired while entering the code, trying again")
-                default:
-                    throw error
+                } else {
+                    identities += 1
                 }
+                if identities > Self.maxIdentities {
+                    let model = DataManager.shared.model
+                    let current = AnisetteServers.normalized(model.anisetteServerURL)
+                    AnisetteDataHelper.shared.resetADI()
+                    guard !onSecondServer, AnisetteServers.library(of: current) != .unknown,
+                          let next = presetAnisetteServers.first(where: { $0.library.isMac && $0.url != current }) else {
+                        throw AppleAPIError.customError(code: code, message: message)
+                    }
+                    onSecondServer = true
+                    identities = 1
+                    model.applyAnisetteServer(next.url)
+                }
+                AnisetteDataHelper.shared.log("Apple refused this identity (\(code)), making another (\(identities)/\(Self.maxIdentities))")
+                progress = "Apple refuses most new device identities at the moment. Trying another… (%d)".localizeWithFormat(identities + (onSecondServer ? Self.maxIdentities : 0))
+                AnisetteDataHelper.shared.resetADI()
             }
         }
     }
@@ -217,16 +223,18 @@ class LoginViewModel: ObservableObject {
     }
 
     private func signIn(appleID: String, password: String) async throws -> (Account, AppleAPISession) {
-        let anisetteData = try await anisetteDataFromAnyServer()
-        try checkCancellation()
-        return try await AppleAPI.shared.authenticate(appleID: appleID, password: password, anisetteData: anisetteData) { [weak self] completionHandler in
+        try await AppleSignIn.signIn(appleID: appleID, password: password, anisette: {
+            let anisetteData = try await anisetteDataFromAnyServer()
+            try checkCancellation()
+            return anisetteData
+        }, verificationHandler: { [weak self] completionHandler in
             guard let self else {
                 completionHandler(nil)
                 return
             }
 
             await self.prepareForVerification(using: completionHandler)
-        }
+        })
     }
 
     /// Fills the form from the saved Apple ID, if there is one.
@@ -248,6 +256,7 @@ class LoginViewModel: ObservableObject {
 
         verificationCodeHandler = handler
         verificationCode = ""
+        progress = ""
         needVerificationCode = true
         isVerificationCodeSubmitting = false
     }

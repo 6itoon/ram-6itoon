@@ -115,7 +115,8 @@ Android ADI servers (`ani.sidestore.io`, …) no longer work for sign-in: Apple 
 
 ### 1.4
 - **Fixed:** sign-in through the default server: lillq's pool is offline, so the default is now iLoader and everyone still on lillq is moved
-- **Fixed:** error -29004: Apple refuses about half of all new anisette identities since December 2026; the app now makes another, up to six
+- **Fixed:** error -20970 with the right password: since 2026-12-25 Apple only looks at a sign-in that names its app
+- **Fixed:** error -29004: Apple refuses most new anisette identities at random; the app makes others, up to 20 on each of two servers (the first sign-in can take a few minutes)
 - **Fixed:** error -22410 from an identity made as another client, and -45061 between jkcoxson's and the other Mac servers
 - **New:** if the chosen server doesn't answer, sign-in tries the next recommended one
 
