@@ -554,6 +554,8 @@ struct SettingsView: View {
                             fieldLabel("Password".loc)
                             SecureField("••••••••", text: $viewModel.password)
                                 .textContentType(.password)
+                                // Latin keys: an Apple password has no Persian letters or digits.
+                                .keyboardType(.asciiCapable)
                                 .disabled(viewModel.isLoginInProgress)
                                 .fieldBackground()
 
