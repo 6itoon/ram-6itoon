@@ -21,13 +21,14 @@ jobs:
           xcrun simctl boot "iPhone 17" || true
           xcrun simctl bootstatus "iPhone 17" -b | tail -1
           xcrun simctl install "iPhone 17" dd/Build/Products/Debug-iphonesimulator/GetMoreRam.app
-          xcodebuild test -project uitest/RamUITests.xcodeproj -scheme UITests -destination 'platform=iOS Simulator,name=iPhone 17' ARCHS=x86_64 2>&1 | grep -E "^(PASS|FAIL|NOTE)|error:|Test Case|crash|Executed" || true
+          xcodebuild test -project uitest/RamUITests.xcodeproj -scheme UITests -destination 'platform=iOS Simulator,name=iPhone 17' ARCHS=x86_64 2>&1 | grep -aE "^(PASS|FAIL|NOTE)|error:|Test Case|crash|Executed" || true
       - name: Collect
         if: always()
         run: |
           echo "=== APP LOG"; cat /tmp/shots/app.log || true
           ls ~/Library/Logs/DiagnosticReports | grep -i getmoreram || echo "no crash reports"
-          cd /tmp/shots && for f in *.png; do sips -Z 900 "$f" >/dev/null; done; ls | wc -l
+          cd /tmp/shots && for f in *.png; do sips -Z 1000 -s format jpeg -s formatOptions 45 "$f" --out "${f%.png}.jpg" >/dev/null; done
+          for f in *.jpg; do echo "IMG $f $(base64 -i "$f" | tr -d '\n')"; done
       - if: always()
         uses: actions/upload-artifact@v4
-        with: {name: shots, path: /tmp/shots}
+        with: {name: shots, path: "/tmp/shots/*.jpg"}

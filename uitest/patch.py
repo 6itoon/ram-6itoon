@@ -34,7 +34,7 @@ enum Mock {
 }
 ''')
 edit(g+'LoginViewModel.swift',[
-('        let anisetteData = try await AnisetteDataHelper','''        if appleID == "mock@test.dev" {
+('        let anisetteData = try await anisetteDataFromAnyServer()','''        if appleID == "mock@test.dev" {
             Mock.on = true
             try await Task.sleep(nanoseconds: 1_000_000_000)
             let code: String? = await withCheckedContinuation { c in self.prepareForVerification { c.resume(returning: $0) } }
@@ -42,7 +42,7 @@ edit(g+'LoginViewModel.swift',[
             guard code == "123456" else { throw AppleAPIError.incorrectVerificationCode }
             return (Mock.account, Mock.session)
         }
-        let anisetteData = try await AnisetteDataHelper'''),
+        let anisetteData = try await anisetteDataFromAnyServer()'''),
 ('        do {\n            return try await AppleAPI.shared.fetchTeamsForAccount','        if Mock.on { return Mock.teams }\n        do {\n            return try await AppleAPI.shared.fetchTeamsForAccount'),
 ])
 edit(g+'PortalAPI.swift',[
@@ -65,5 +65,9 @@ edit(g+'GetMoreRamApp.swift',[('    init() {\n','''    init() {
             Keychain.shared.removeAllIdentities()
             Keychain.shared.appleIDPassword = nil
             Keychain.shared.appleIDEmailAddress = nil
+        }
+        if let server = ProcessInfo.processInfo.environment["SERVER"] {
+            UserDefaults.standard.set(server, forKey: "AnisetteServer")
+            UserDefaults.standard.set(ProcessInfo.processInfo.environment["MIGRATED"] == "1", forKey: "MigratedLillq2026_12")
         }
 ''')])

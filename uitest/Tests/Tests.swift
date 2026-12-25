@@ -6,10 +6,10 @@ final class RamTests: XCTestCase {
 
     override func setUp() { continueAfterFailure = true }
 
-    func launch(_ lang: String = "en", _ locale: String = "en_US") {
+    func launch(_ lang: String = "en", _ locale: String = "en_US", env: [String: String] = [:]) {
         app = XCUIApplication(bundleIdentifier: "com.aigch.getMoreRam")
         app.launchArguments = ["-AppleLanguages", "(\(lang))", "-AppleLocale", locale]
-        app.launchEnvironment = ["RESET": "1"]
+        app.launchEnvironment = env.merging(["RESET": "1"]) { a, _ in a }
         app.launch()
         sleep(2)
     }
@@ -141,7 +141,8 @@ final class RamTests: XCTestCase {
         check((sw.value as? String) == "1", "reminder switch is on (\(String(describing: sw.value)))")
         let reset = button("Reset Anisette Identity"); reach(reset); reset.tap(); sleep(1); shot("reset")
         let clean = button("Clean Up Keychain"); reach(clean); clean.tap(); sleep(1); shot("cleanup")
-        app.buttons.matching(identifier: "Clean Up Keychain").allElementsBoundByIndex.last?.tap(); sleep(1); shot("cleaned")
+        app.buttons.matching(NSPredicate(format: "label == 'Clean Up Keychain'")).allElementsBoundByIndex.last(where: { $0.isHittable })?.tap(); sleep(1); shot("cleaned")
+        check(text("Keychain cleaned").exists, "cleanup confirmed")
     }
 
     func test5_ServersAndLogs() {
@@ -152,9 +153,9 @@ final class RamTests: XCTestCase {
         let logs = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Logs'")).firstMatch; reach(logs); logs.tap(); sleep(1); shot("logs")
     }
 
-    /// The real servers with an address that cannot belong to anyone.
-    func test6_RealServers() {
-        launch(); tab(1)
+    /// The real servers, with an address that cannot belong to anyone.
+    func real(_ env: [String: String], _ what: String) {
+        launch(env: env); tab(1)
         button("Sign in").tap()
         let id = app.textFields["name@example.com"].firstMatch
         _ = id.waitForExistence(timeout: 5)
@@ -162,9 +163,15 @@ final class RamTests: XCTestCase {
         let pw = app.secureTextFields.firstMatch; pw.tap(); pw.typeText("not-a-password")
         button("Continue").tap()
         let a = app.alerts.firstMatch
-        check(a.waitForExistence(timeout: 100), "real sign-in ends with an answer"); shot("real")
-        for s in a.staticTexts.allElementsBoundByIndex { note("REAL " + s.label) }
+        check(a.waitForExistence(timeout: 150), "\(what): ends with an answer"); shot("real")
+        let answer = a.staticTexts.allElementsBoundByIndex.map(\.label).joined(separator: " | ")
+        note("REAL \(what): \(answer)")
+        check(!["-29004", "-22410", "-45061", "503", "anisette server"].contains { answer.contains($0) }, "\(what): Apple judged the account, not the device")
     }
+    func test6a_RealDefault() { real([:], "default server") }
+    func test6b_RealMigratedFromLillq() { real(["SERVER": "https://anisette.lillq.me"], "upgrade from lillq") }
+    func test6c_RealDeadServer() { real(["SERVER": "https://anisette.lillq.me", "MIGRATED": "1"], "dead server picked") }
+    func test6d_RealJkcoxson() { real(["SERVER": "https://mac-ani.jkcoxson.com", "MIGRATED": "1"], "jkcoxson") }
 
     func test7_Persian() {
         launch("fa", "fa_IR@calendar=persian"); shot("home"); tab(1); shot("settings")
