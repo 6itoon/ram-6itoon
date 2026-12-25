@@ -28,7 +28,7 @@ jobs:
           xcrun simctl install "iPhone 17" dd/Build/Products/Debug-iphonesimulator/GetMoreRam.app
           # While tests run, note the app's CPU and what its main thread does.
           ( for i in $(seq 1 60); do sleep 25; pid=$(pgrep -f 'GetMoreRam.app/GetMoreRam' | head -1); [ -z "$pid" ] && continue; echo "=== t=$((i*25)) $(ps -o %cpu=,rss= -p $pid) load $(sysctl -n vm.loadavg)"; sample $pid 2 -mayDie 2>/dev/null | sed -n '/Call graph/,/Thread_.*[^1]$/p' | grep -aE "GetMoreRam|MeshGradient|blur|SwiftUI|QuartzCore|mach_msg|render" | head -14; done > /tmp/shots/sample.txt 2>&1 ) &
-          xcodebuild test -project uitest/RamUITests.xcodeproj -scheme UITests -only-testing:UITests/RamTests/test8_PersianPassword -destination 'platform=iOS Simulator,name=iPhone 17' ARCHS=x86_64 2>&1 | grep -aE "^(PASS|FAIL|NOTE)|error:|Test Case|crash|Executed" || true
+          xcodebuild test -project uitest/RamUITests.xcodeproj -scheme UITests -only-testing:UITests/RamTests/test8_PersianPassword -only-testing:UITests/RamTests/test2_FullFlow -only-testing:UITests/RamTests/test9_Real -destination 'platform=iOS Simulator,name=iPhone 17' ARCHS=x86_64 2>&1 | grep -aE "^(PASS|FAIL|NOTE)|error:|Test Case|crash|Executed" || true
       - name: Collect
         if: always()
         run: |

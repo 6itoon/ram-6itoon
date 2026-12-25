@@ -168,6 +168,8 @@ final class RamTests: XCTestCase {
         note("REAL \(what): \(answer)")
         check(!["-29004", "-22410", "-45061", "503", "anisette server"].contains { answer.contains($0) }, "\(what): Apple judged the account, not the device")
     }
+    func test9_Real() { real([:], "default server") }
+
     func test8_PersianPassword() {
         launch("fa", "fa_IR@calendar=persian"); tab(1); button("ورود").tap()
         let id = app.textFields["name@example.com"].firstMatch; _ = id.waitForExistence(timeout: 5)
