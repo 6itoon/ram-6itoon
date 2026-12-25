@@ -402,6 +402,7 @@ struct AppIDView : View {
                 // redraws, which would fail the request with "cancelled".
                 if sharedModel.isLogin { await Task { await refreshButtonClicked() }.value }
             }
+            .statusBarFade()
             .background(AppBackground())
             .toolbar(.hidden, for: .navigationBar)
             .alert("Error".loc, isPresented: $errorShow) {
