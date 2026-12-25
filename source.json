@@ -22,6 +22,15 @@
       "screenshots": [],
       "versions": [
         {
+          "version": "1.3.1",
+          "buildVersion": "5",
+          "date": "2026-12-25T15:02:19Z",
+          "localizedDescription": "- New in 1.3.1: no more false success messages when deleting or signing out during Enable All; a refresh no longer loses a running change; Cancel stops a sign-in at once.\n- Fixed: sign-in errors were hidden behind the sign-in sheet; the team picker could fail to open; Cancel at the last moment still signed in.\n- Fixed: verification codes typed with a Persian or Arabic keyboard were rejected; slow code entry made sign-in fail.\n- Fixed: an App ID that expired and was made again still showed as enabled, and Enable All skipped it.\n- Fixed: Apple's reason for refusing a capability is shown; pull to refresh no longer ends in \"cancelled\".\n- Fixed: overlapping anisette requests and server changes could mix up identities.\n- Fixed: reminders start right away, are removed with a deleted App ID, and show while the app is open.\n- Improved: the weekly App ID limit uses Apple's own number when available; less battery use; team IDs are redacted from logs.\n- After updating, tap Enable All once: the \"Enabled\" marks are rebuilt.\n- Requires iOS 17+.",
+          "downloadURL": "https://github.com/6itoon/ram-6itoon/releases/download/v1.3.1/ram-6itoon-v1.3.1.ipa",
+          "size": 11918761,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.3",
           "buildVersion": "4",
           "date": "2026-12-25T14:42:13Z",
@@ -40,11 +49,11 @@
           "minOSVersion": "17.0"
         }
       ],
-      "version": "1.3",
-      "versionDate": "2026-12-25T14:42:13Z",
-      "versionDescription": "- Fixed: sign-in errors were hidden behind the sign-in sheet; the team picker could fail to open; Cancel at the last moment still signed in.\n- Fixed: verification codes typed with a Persian or Arabic keyboard were rejected; slow code entry made sign-in fail.\n- Fixed: an App ID that expired and was made again still showed as enabled, and Enable All skipped it.\n- Fixed: Apple's reason for refusing a capability is shown; pull to refresh no longer ends in \"cancelled\".\n- Fixed: overlapping anisette requests and server changes could mix up identities.\n- Fixed: reminders start right away, are removed with a deleted App ID, and show while the app is open.\n- Improved: the weekly App ID limit uses Apple's own number when available; less battery use; team IDs are redacted from logs.\n- After updating, tap Enable All once: the \"Enabled\" marks are rebuilt.\n- Requires iOS 17+.",
-      "downloadURL": "https://github.com/6itoon/ram-6itoon/releases/download/v1.3/ram-6itoon-v1.3.ipa",
-      "size": 11914422,
+      "version": "1.3.1",
+      "versionDate": "2026-12-25T15:02:19Z",
+      "versionDescription": "- New in 1.3.1: no more false success messages when deleting or signing out during Enable All; a refresh no longer loses a running change; Cancel stops a sign-in at once.\n- Fixed: sign-in errors were hidden behind the sign-in sheet; the team picker could fail to open; Cancel at the last moment still signed in.\n- Fixed: verification codes typed with a Persian or Arabic keyboard were rejected; slow code entry made sign-in fail.\n- Fixed: an App ID that expired and was made again still showed as enabled, and Enable All skipped it.\n- Fixed: Apple's reason for refusing a capability is shown; pull to refresh no longer ends in \"cancelled\".\n- Fixed: overlapping anisette requests and server changes could mix up identities.\n- Fixed: reminders start right away, are removed with a deleted App ID, and show while the app is open.\n- Improved: the weekly App ID limit uses Apple's own number when available; less battery use; team IDs are redacted from logs.\n- After updating, tap Enable All once: the \"Enabled\" marks are rebuilt.\n- Requires iOS 17+.",
+      "downloadURL": "https://github.com/6itoon/ram-6itoon/releases/download/v1.3.1/ram-6itoon-v1.3.1.ipa",
+      "size": 11918761,
       "appPermissions": {
         "entitlements": [],
         "privacy": {}
