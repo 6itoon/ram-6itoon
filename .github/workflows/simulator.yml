@@ -1,0 +1,33 @@
+name: Simulator test
+on: {push: {branches: [test/simulator]}}
+permissions: {contents: read}
+concurrency: {group: simtest, cancel-in-progress: true}
+jobs:
+  ui:
+    runs-on: macos-26-intel
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo xcode-select -s /Applications/Xcode_26.4.app && xcrun simctl list devices available | head -30
+      - run: python3 uitest/patch.py && mkdir -p /tmp/shots && chmod 777 /tmp/shots
+      - run: which xcodegen || brew install xcodegen
+      - name: Build app
+        run: |
+          set -o pipefail
+          xcodebuild build -project GetMoreRam.xcodeproj -scheme GetMoreRam -configuration Debug -destination 'generic/platform=iOS Simulator' ARCHS=x86_64 ONLY_ACTIVE_ARCH=NO -derivedDataPath dd CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= CODE_SIGN_IDENTITY=- | grep -E "error:|warning: .*GetMoreRam|BUILD"
+      - name: UI tests
+        run: |
+          (cd uitest && xcodegen)
+          xcrun simctl boot "iPhone 17" || true
+          xcrun simctl bootstatus "iPhone 17" -b | tail -1
+          xcrun simctl install "iPhone 17" dd/Build/Products/Debug-iphonesimulator/GetMoreRam.app
+          xcodebuild test -project uitest/RamUITests.xcodeproj -scheme UITests -destination 'platform=iOS Simulator,name=iPhone 17' ARCHS=x86_64 2>&1 | grep -E "^(PASS|FAIL|NOTE)|error:|Test Case|crash|Executed" || true
+      - name: Collect
+        if: always()
+        run: |
+          echo "=== APP LOG"; cat /tmp/shots/app.log || true
+          ls ~/Library/Logs/DiagnosticReports | grep -i getmoreram || echo "no crash reports"
+          cd /tmp/shots && for f in *.png; do sips -Z 900 "$f" >/dev/null; done; ls | wc -l
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: {name: shots, path: /tmp/shots}
