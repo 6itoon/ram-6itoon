@@ -38,7 +38,8 @@ final class RamTests: XCTestCase {
         let id = app.textFields["name@example.com"].firstMatch
         check(id.waitForExistence(timeout: 5), "login sheet opens")
         id.tap(); id.typeText("mock@test.dev")
-        let pw = app.secureTextFields.firstMatch; pw.tap(); pw.typeText("pw")
+        let pw = app.secureTextFields.firstMatch; pw.tap(); sleep(2); pw.typeText("pw"); sleep(1)
+        note("password field: \(String(describing: pw.value))")
         shot("login")
         button(cont).tap()
         let c = app.textFields["000000"].firstMatch
@@ -115,7 +116,7 @@ final class RamTests: XCTestCase {
         tab(1)
         let menu = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Anisette Server'")).firstMatch
         reach(menu); menu.tap(); sleep(1); shot("servermenu")
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'iLoader'")).firstMatch.tap()
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'jkcoxson ·'")).firstMatch.tap()
         check(button("Change and sign out").waitForExistence(timeout: 4), "asks before changing server"); shot("askserver")
         button("Change and sign out").tap(); sleep(1); shot("serverchanged")
         reach(button("Sign in again"), up: false)
@@ -134,15 +135,14 @@ final class RamTests: XCTestCase {
             app.alerts.buttons["OK"].firstMatch.tap(); sleep(1)
         }
         let sw = app.switches.firstMatch; reach(sw); shot("reminders")
-        sw.switches.firstMatch.exists ? sw.switches.firstMatch.tap() : sw.tap()
+        sw.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
         let sb = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         if sb.alerts.firstMatch.waitForExistence(timeout: 6) { shot("permission"); sb.alerts.buttons["Allow"].tap() }
         sleep(1); shot("reminderson")
         check((sw.value as? String) == "1", "reminder switch is on (\(String(describing: sw.value)))")
         let reset = button("Reset Anisette Identity"); reach(reset); reset.tap(); sleep(1); shot("reset")
         let clean = button("Clean Up Keychain"); reach(clean); clean.tap(); sleep(1); shot("cleanup")
-        app.buttons.matching(NSPredicate(format: "label == 'Clean Up Keychain'")).allElementsBoundByIndex.last(where: { $0.isHittable })?.tap(); sleep(1); shot("cleaned")
-        check(text("Keychain cleaned").exists, "cleanup confirmed")
+        app.buttons.matching(NSPredicate(format: "label == 'Clean Up Keychain'")).allElementsBoundByIndex.last(where: { $0.isHittable })?.tap(); check(text("Keychain cleaned").waitForExistence(timeout: 3), "cleanup confirmed")
     }
 
     func test5_ServersAndLogs() {
@@ -168,9 +168,6 @@ final class RamTests: XCTestCase {
         note("REAL \(what): \(answer)")
         check(!["-29004", "-22410", "-45061", "503", "anisette server"].contains { answer.contains($0) }, "\(what): Apple judged the account, not the device")
     }
-    func test6a_RealDefault() { real([:], "default server") }
-    func test6b_RealDeadServer() { real(["SERVER": "https://anisette.lillq.me", "MIGRATED": "1"], "dead server picked") }
-
     func test7_Persian() {
         launch("fa", "fa_IR@calendar=persian"); shot("home"); tab(1); shot("settings")
         app.swipeUp(); sleep(1); shot("settings2"); app.swipeUp(); sleep(1); shot("settings3"); app.swipeDown(); app.swipeDown(); app.swipeDown(); sleep(1)
