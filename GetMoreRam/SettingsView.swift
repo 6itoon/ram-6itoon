@@ -12,13 +12,16 @@ import StosSign_Common
 
 struct SettingsView: View {
 
-    @State var email = ""
-    @State var teamId = ""
     @StateObject var viewModel : LoginViewModel
     @EnvironmentObject private var sharedModel : SharedModel
 
     @State private var errorShow = false
     @State private var errorInfo = ""
+    @State private var loginErrorShow = false
+    @State private var loginErrorInfo = ""
+    @State private var chooseTeamAfterLogin = false
+    @State private var confirmResetIdentity = false
+    @State private var pendingServerURL: String?
     @State private var importResultShow = false
     @State private var importResultInfo = ""
     @State private var isImportingSideStoreAccount = false
@@ -50,6 +53,40 @@ struct SettingsView: View {
     }
 
     var body: some View {
+        screenWithAlerts
+        .sheet(isPresented: $viewModel.loginModalShow, onDismiss: {
+            viewModel.cancelAuthentication()
+            // Only now: a sheet asked for while another is closing never opens.
+            if chooseTeamAfterLogin {
+                chooseTeamAfterLogin = false
+                viewModel.teamSelectionShow = true
+            }
+        }) {
+            loginModal
+        }
+        .sheet(isPresented: $viewModel.teamSelectionShow, onDismiss: {
+            // Swiped away without choosing.
+            if !sharedModel.isLogin { cancelTeamSelection() }
+        }) {
+            teamSelectionView
+        }
+        .confirmationDialog("Change server?".loc,
+                            isPresented: Binding(get: { pendingServerURL != nil }, set: { if !$0 { pendingServerURL = nil } }),
+                            titleVisibility: .visible, presenting: pendingServerURL) { url in
+            Button("Change and sign out".loc, role: .destructive) { applyServer(url) }
+            Button("Cancel".loc, role: .cancel) {}
+        } message: { _ in
+            Text("Your sign-in belongs to the current kind of server. After this change you need to sign in again.".loc)
+        }
+        .confirmationDialog("Reset Anisette Identity".loc, isPresented: $confirmResetIdentity, titleVisibility: .visible) {
+            Button("Reset and sign out".loc, role: .destructive) { resetIdentity() }
+            Button("Cancel".loc, role: .cancel) {}
+        } message: {
+            Text("You need to sign in again afterwards, with a new verification code.".loc)
+        }
+    }
+
+    private var screen: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 18) {
@@ -86,6 +123,10 @@ struct SettingsView: View {
             ServerTesterView()
                 .environmentObject(sharedModel)
         }
+    }
+
+    private var screenWithAlerts: some View {
+        screen
         .alert("Client Info".loc, isPresented: $showClientInfoAlert) {
             TextField("<MacBookPro18,3> <Mac OS X;…>", text: $clientInfoText)
                 .textInputAutocapitalization(.never)
@@ -111,16 +152,13 @@ struct SettingsView: View {
         .alert("Custom Server".loc, isPresented: $showCustomServerAlert) {
             TextField("https://…", text: $customServerText)
                 .textInputAutocapitalization(.never)
+                .disableAutocorrection(true)
                 .keyboardType(.URL)
             Button("OK".loc) {
                 do {
-                    let url = try AnisetteServers.validate(customServerText)
-                    sharedModel.anisettePresetId = "custom"
-                    sharedModel.applyAnisetteServer(url)
-                    showToast("Server changed".loc)
+                    changeServer(try AnisetteServers.validate(customServerText))
                 } catch {
-                    errorInfo = error.localizedDescription
-                    errorShow = true
+                    presentError(error.localizedDescription)
                 }
             }
             Button("Cancel".loc, role: .cancel) {}
@@ -144,14 +182,6 @@ struct SettingsView: View {
         ) { result in
             importSideStoreAccount(result)
         }
-        .sheet(isPresented: $viewModel.loginModalShow, onDismiss: {
-            viewModel.cancelAuthentication()
-        }) {
-            loginModal
-        }
-        .sheet(isPresented: $viewModel.teamSelectionShow) {
-            teamSelectionView
-        }
     }
 
     // MARK: Sections
@@ -174,8 +204,8 @@ struct SettingsView: View {
                 SectionTitle(title: "Account".loc, systemImage: "person.crop.circle.fill")
 
                 if sharedModel.isLogin {
-                    infoRow(systemImage: "envelope.fill", title: "Email".loc, value: email)
-                    infoRow(systemImage: "person.3.fill", title: "Team ID".loc, value: teamId)
+                    infoRow(systemImage: "envelope.fill", title: "Email".loc, value: sharedModel.account?.appleID ?? "—")
+                    infoRow(systemImage: "person.3.fill", title: "Team ID".loc, value: sharedModel.team?.identifier ?? "—")
                     if let team = sharedModel.team {
                         infoRow(systemImage: "tag.fill", title: "Team".loc,
                                 value: "\(team.name) · \(teamTypeDescription(team.type))")
@@ -192,12 +222,12 @@ struct SettingsView: View {
                         viewModel.loadSavedCredentials()
                         viewModel.loginModalShow = true
                     } label: {
-                        Label(Keychain.shared.hasSavedCredentials ? "Sign in again".loc : "Sign in".loc,
+                        Label(viewModel.savedAppleID != nil ? "Sign in again".loc : "Sign in".loc,
                               systemImage: "person.crop.circle.badge.plus")
                     }
                     .buttonStyle(PrimaryButtonStyle())
 
-                    if let saved = Keychain.shared.appleIDEmailAddress, Keychain.shared.hasSavedCredentials {
+                    if let saved = viewModel.savedAppleID {
                         Text("Saved Apple ID: %@".localizeWithFormat(saved))
                             .font(.footnote)
                             .foregroundStyle(.secondary)
@@ -240,9 +270,7 @@ struct SettingsView: View {
                                 customServerText = selectedServerIsCustom ? sharedModel.anisetteServerURL : ""
                                 showCustomServerAlert = true
                             } else {
-                                sharedModel.anisettePresetId = server.id
-                                sharedModel.applyAnisetteServer(server.url)
-                                Haptics.tap()
+                                changeServer(server.url)
                             }
                         } label: {
                             let selected = server.isCustom ? selectedServerIsCustom : (server.id == selectedPreset?.id)
@@ -355,9 +383,7 @@ struct SettingsView: View {
                 .buttonStyle(.plain)
 
                 Button {
-                    AnisetteDataHelper.shared.resetADI()
-                    Haptics.success()
-                    showToast("Anisette identity reset".loc)
+                    if sharedModel.isLogin { confirmResetIdentity = true } else { resetIdentity() }
                 } label: {
                     Label("Reset Anisette Identity".loc, systemImage: "arrow.counterclockwise")
                 }
@@ -471,13 +497,13 @@ struct SettingsView: View {
         if on {
             guard await ExpiryReminders.requestPermission() else {
                 sharedModel.expiryReminders = false
-                errorInfo = "Notifications are off for ram 6itoon. Turn them on in iOS Settings › Notifications.".loc
-                errorShow = true
+                presentError("Notifications are off for ram 6itoon. Turn them on in iOS Settings › Notifications.".loc)
                 return
             }
             sharedModel.expiryReminders = true
+            await ExpiryReminders.reschedule()
             Haptics.success()
-            showToast("Reminders on — they're set when App IDs are loaded".loc)
+            showToast("Reminders on".loc)
         } else {
             sharedModel.expiryReminders = false
             ExpiryReminders.cancelAll()
@@ -538,7 +564,7 @@ struct SettingsView: View {
                                     .font(.title3.monospacedDigit())
                                     .disabled(viewModel.isVerificationCodeSubmitting)
                                     .fieldBackground()
-                                Text("Enter the 6-digit code shown on your trusted Apple device.".loc)
+                                Text("Enter the 6-digit code shown on your trusted Apple device or sent by SMS.".loc)
                                     .font(.footnote)
                                     .foregroundStyle(.secondary)
                             }
@@ -549,7 +575,7 @@ struct SettingsView: View {
                         Task{ await loginButtonClicked() }
                     } label: {
                         HStack(spacing: 10) {
-                            if viewModel.isLoginInProgress || viewModel.isVerificationCodeSubmitting {
+                            if viewModel.isVerificationCodeSubmitting || (viewModel.isLoginInProgress && !viewModel.needVerificationCode) {
                                 ProgressView().tint(.white)
                             }
                             Text(viewModel.needVerificationCode ? "Verify".loc : "Continue".loc)
@@ -591,6 +617,12 @@ struct SettingsView: View {
             viewModel.loadSavedCredentials()
         }
         .interactiveDismissDisabled(viewModel.isLoginInProgress)
+        // On the sheet itself: an alert on the screen behind it can't appear.
+        .alert("Error".loc, isPresented: $loginErrorShow) {
+            Button("OK".loc, action: {})
+        } message: {
+            Text(loginErrorInfo)
+        }
     }
 
     private func fieldLabel(_ text: String) -> some View {
@@ -637,7 +669,7 @@ struct SettingsView: View {
                         }
                     }
                 }
-                    .padding(20)
+                .padding(20)
             }
             .background(AppBackground())
             .navigationTitle("Choose Team".loc)
@@ -660,35 +692,60 @@ struct SettingsView: View {
                 viewModel.submitVerificationCode()
                 return
             }
-            
-            let result = try await viewModel.authenticate()
-            if result {
-                await MainActor.run {
-                    viewModel.loginModalShow = false
-                    email = sharedModel.account?.appleID ?? email
-                    teamId = ""
-                }
 
-                if viewModel.availableTeams.count == 1,
-                   let team = viewModel.availableTeams.first {
-                    await MainActor.run {
-                        selectTeam(team)
-                    }
-                } else {
-                    try? await Task.sleep(nanoseconds: 300_000_000)
-                    await MainActor.run {
-                        viewModel.teamSelectionShow = true
-                    }
-                }
+            guard try await viewModel.authenticate() else { return }
+            if viewModel.availableTeams.count == 1, let team = viewModel.availableTeams.first {
+                selectTeam(team)
+            } else {
+                chooseTeamAfterLogin = true
             }
-            
+            viewModel.loginModalShow = false
         } catch is CancellationError {
             return
         } catch {
             Haptics.error()
-            errorInfo = error.detailedDescription
+            if viewModel.loginModalShow {
+                loginErrorInfo = error.detailedDescription
+                loginErrorShow = true
+            } else {
+                presentError(error.detailedDescription)
+            }
+        }
+    }
+
+    /// Shows an error once the dialog or picker that led to it has closed; an
+    /// alert asked for while another is closing is dropped.
+    private func presentError(_ text: String) {
+        errorInfo = text
+        Task {
+            try? await Task.sleep(nanoseconds: 600_000_000)
             errorShow = true
         }
+    }
+
+    private func changeServer(_ url: String) {
+        if sharedModel.changingServerSignsOut(url) {
+            // The menu or alert this came from is still closing.
+            Task {
+                try? await Task.sleep(nanoseconds: 600_000_000)
+                pendingServerURL = url
+            }
+        } else {
+            applyServer(url)
+        }
+    }
+
+    private func applyServer(_ url: String) {
+        let signedOut = sharedModel.applyAnisetteServer(url)
+        Haptics.tap()
+        showToast(signedOut ? "Server changed — sign in again".loc : "Server changed".loc)
+    }
+
+    private func resetIdentity() {
+        AnisetteDataHelper.shared.resetADI()
+        sharedModel.signOut()
+        Haptics.success()
+        showToast("Anisette identity reset".loc)
     }
 
     private func showToast(_ text: String) {
@@ -702,8 +759,6 @@ struct SettingsView: View {
     func signOut() {
         sharedModel.signOut()
         viewModel.availableTeams = []
-        email = ""
-        teamId = ""
         Haptics.tap()
         showToast("Signed out".loc)
     }
@@ -711,31 +766,32 @@ struct SettingsView: View {
     private var continueButtonDisabled: Bool {
         if viewModel.needVerificationCode {
             return viewModel.isVerificationCodeSubmitting ||
-                viewModel.verificationCode.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                viewModel.normalizedVerificationCode.count < 6
         }
         return viewModel.isLoginInProgress
     }
     
     func cleanUp() {
+        AnisetteDataHelper.shared.abandonCurrentRequest()
         Keychain.shared.removeAllIdentities()
         Keychain.shared.appleIDPassword = nil
         Keychain.shared.appleIDEmailAddress = nil
         AnisetteDataHelper.shared.resetClientInfo()
         sharedModel.signOut()
+        ExpiryReminders.forget()
+        viewModel.reloadSavedAppleID()
         viewModel.appleID = ""
         viewModel.password = ""
         Haptics.success()
         showToast("Keychain cleaned".loc)
         viewModel.availableTeams = []
         viewModel.teamSelectionShow = false
-        email = ""
-        teamId = ""
     }
     
     func importSideStoreAccount(_ result: Result<[URL], Error>) {
         do {
             guard let url = try result.get().first else {
-                throw "No file selected."
+                throw "No file selected.".loc
             }
             
             let didStartAccessing = url.startAccessingSecurityScopedResource()
@@ -750,19 +806,18 @@ struct SettingsView: View {
             
             viewModel.appleID = account.email
             viewModel.password = account.password
-            sharedModel.session = nil
-            sharedModel.account = nil
-            sharedModel.team = nil
-            sharedModel.isLogin = false
+            viewModel.reloadSavedAppleID()
+            sharedModel.signOut()
             viewModel.availableTeams = []
             viewModel.teamSelectionShow = false
-            email = account.email
-            teamId = ""
             importResultInfo = "Imported %@.\nTap “Sign in” to continue.".localizeWithFormat(account.email)
-            importResultShow = true
+            Task {
+                // The file picker is still closing.
+                try? await Task.sleep(nanoseconds: 600_000_000)
+                importResultShow = true
+            }
         } catch {
-            errorInfo = error.detailedDescription
-            errorShow = true
+            presentError(error.detailedDescription)
         }
     }
     
@@ -770,8 +825,6 @@ struct SettingsView: View {
         Haptics.success()
         sharedModel.team = team
         sharedModel.isLogin = true
-        email = sharedModel.account?.appleID ?? email
-        teamId = team.identifier
         viewModel.availableTeams = []
         viewModel.teamSelectionShow = false
     }
@@ -779,12 +832,7 @@ struct SettingsView: View {
     func cancelTeamSelection() {
         viewModel.availableTeams = []
         viewModel.teamSelectionShow = false
-        sharedModel.session = nil
-        sharedModel.account = nil
-        sharedModel.team = nil
-        sharedModel.isLogin = false
-        email = ""
-        teamId = ""
+        sharedModel.signOut()
     }
     
     func teamTypeDescription(_ type: TeamType) -> String {

@@ -110,6 +110,13 @@ Android ADI servers (`ani.sidestore.io`, …) no longer work for sign-in: Apple 
 
 ## Changelog
 
+### 1.3
+- **Fixed:** sign-in errors, team picker, cancelling, Persian digits in the verification code, slow code entry
+- **Fixed:** stale "Enabled" marks, hidden refusal reasons, "cancelled" on pull to refresh
+- **Fixed:** anisette identities mixed up by overlapping requests or server changes
+- **Fixed:** reminders that started late or outlived their App ID
+- After updating, tap **Enable All** once: the "Enabled" marks are rebuilt
+
 ### 1.2
 - **New:** Extended Virtual Addressing and Increased Debugging Memory Limit, capability picker
 - **New:** SideStore / AltStore source, updated on every release

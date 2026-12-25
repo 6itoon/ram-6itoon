@@ -49,32 +49,37 @@ struct SideStoreAccount: Decodable {
 enum SideStoreAccountImportError: LocalizedError {
     case missingRequiredField(String)
     case invalidLocalUser
+    case unreadable
     
     var errorDescription: String? {
         switch self {
         case .missingRequiredField(let field):
-            return "The SideStore account file is missing \(field)."
+            return "The SideStore account file is missing %@.".localizeWithFormat(field)
         case .invalidLocalUser:
-            return "The SideStore account file has an invalid local_user value."
+            return "The SideStore account file has an invalid local_user value.".loc
+        case .unreadable:
+            return "This isn't a SideStore account file.".loc
         }
     }
     
     var recoverySuggestion: String? {
         switch self {
-        case .missingRequiredField:
-            return "Choose a SideStore account JSON file that contains email, password, adiPB, and local_user."
+        case .missingRequiredField, .unreadable:
+            return "Choose a SideStore account JSON file that contains email, password, adiPB, and local_user.".loc
         case .invalidLocalUser:
-            return "local_user should be a base64 encoded 16-byte identifier."
+            return "local_user should be a base64 encoded 16-byte identifier.".loc
         }
     }
 }
 
 enum SideStoreAccountImporter {
     static func importAccount(from data: Data) throws -> SideStoreAccount {
-        let account = try JSONDecoder().decode(SideStoreAccount.self, from: data)
-        
+        guard let account = try? JSONDecoder().decode(SideStoreAccount.self, from: data) else {
+            throw SideStoreAccountImportError.unreadable
+        }
+
         let email = account.email.trimmingCharacters(in: .whitespacesAndNewlines)
-        let password = account.password.trimmingCharacters(in: .whitespacesAndNewlines)
+        let password = account.password
         let adiPB = account.adiPB.trimmingCharacters(in: .whitespacesAndNewlines)
         let localUser = account.localUser.trimmingCharacters(in: .whitespacesAndNewlines)
         
@@ -86,6 +91,7 @@ enum SideStoreAccountImporter {
             throw SideStoreAccountImportError.invalidLocalUser
         }
         
+        AnisetteDataHelper.shared.abandonCurrentRequest()
         Keychain.shared.appleIDEmailAddress = email
         Keychain.shared.appleIDPassword = password
         Keychain.shared.adiPb = adiPB

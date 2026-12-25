@@ -61,8 +61,12 @@ final class AnisetteDataHelper
     ]
 
     /// Picks the client info to tell Apple, given what the server advertises.
-    static func clientInfoToUse(advertised: String, userAgent: String) -> (clientInfo: String, userAgent: String) {
+    static func clientInfoToUse(advertised: String, userAgent: String, library: ADILibrary) -> (clientInfo: String, userAgent: String) {
         let client = advertised.trimmingCharacters(in: .whitespacesAndNewlines)
+        if client.isEmpty, library == .mac || library == .pool {
+            // The server didn't say; its library is known, so don't pose as a PC.
+            return (currentMacClientInfo, currentMacUserAgent)
+        }
         if client.isEmpty || stockClients.contains(where: { client.hasPrefix($0) }) || client.contains("<Android;") {
             return (windowsClientInfo, akdUserAgent)
         }
@@ -104,6 +108,7 @@ final class AnisetteDataHelper
     /// Forgets the provisioned adi.pb and the device identifier, so the next
     /// sign-in provisions from scratch.
     func resetADI() {
+        abandonCurrentRequest()
         Keychain.shared.adiPb = nil
         Keychain.shared.identifier = nil
         if let url {
@@ -118,6 +123,7 @@ final class AnisetteDataHelper
     func switchIdentity(from oldURL: String, to newURL: String) {
         let oldGroup = AnisetteServers.identityGroup(of: oldURL)
         let newGroup = AnisetteServers.identityGroup(of: newURL)
+        abandonCurrentRequest()
         resetClientInfo()
         guard oldGroup != newGroup else { return }
 
@@ -129,10 +135,60 @@ final class AnisetteDataHelper
 
     // MARK: - Entry point
 
-    func getAnisetteData(refresh: Bool = false) async throws -> AnisetteData
+    private let lock = NSLock()
+    private var inFlight: (id: UUID, task: Task<AnisetteData, Error>)?
+    /// The request whose results may still be saved.
+    private var currentRequest: UUID?
+
+    /// Overlapping callers share one request: two provisionings at once would
+    /// overwrite each other's identity.
+    func getAnisetteData() async throws -> AnisetteData
+    {
+        try await sharedRequest().value
+    }
+
+    private func sharedRequest() -> Task<AnisetteData, Error> {
+        lock.lock()
+        defer { lock.unlock() }
+        if let inFlight { return inFlight.task }
+        let id = UUID()
+        currentRequest = id
+        let task = Task { () async throws -> AnisetteData in
+            defer { self.finish(id) }
+            return try await self.loadAnisetteData(request: id)
+        }
+        inFlight = (id, task)
+        return task
+    }
+
+    private func finish(_ id: UUID) {
+        lock.lock()
+        defer { lock.unlock() }
+        if inFlight?.id == id { inFlight = nil }
+    }
+
+    /// Call before changing the server or the identity, so a request still
+    /// running for the old one can't save its identity over the new one.
+    func abandonCurrentRequest() {
+        lock.lock()
+        defer { lock.unlock() }
+        inFlight?.task.cancel()
+        inFlight = nil
+        currentRequest = nil
+    }
+
+    private func ensureCurrent(_ id: UUID) throws {
+        lock.lock()
+        defer { lock.unlock() }
+        guard currentRequest == id else {
+            throw "The anisette server or identity changed meanwhile. Please try again.".loc
+        }
+    }
+
+    private func loadAnisetteData(request id: UUID) async throws -> AnisetteData
     {
         guard let url else {
-            throw "No Anisette Server Found!"
+            throw "No Anisette Server Found!".loc
         }
 
         self.printOut("Anisette URL: \(url.absoluteString)")
@@ -140,12 +196,13 @@ final class AnisetteDataHelper
         let ans : AnisetteData
         if let identifier = Keychain.shared.identifier,
            let adiPb = Keychain.shared.adiPb {
-            ans = try await self.fetchAnisetteV3(identifier, adiPb)
+            ans = try await self.fetchAnisetteV3(identifier, adiPb, request: id)
         } else {
-            ans = try await self.provision()
+            ans = try await self.provision(request: id)
         }
 
         // Remember this identity for the server's library.
+        try ensureCurrent(id)
         Keychain.shared.saveIdentity(Keychain.shared.identifier, adiPb: Keychain.shared.adiPb,
                                      group: AnisetteServers.identityGroup(of: url.absoluteString))
         return ans
@@ -163,7 +220,7 @@ final class AnisetteDataHelper
     /// Checks one server's `/v3/client_info`, for the server tester.
     static func check(server: String) async -> ServerStatus {
         guard let base = URL(string: AnisetteServers.normalized(server)) else {
-            return ServerStatus(ok: false, latency: 0, clientInfo: nil, message: "Bad URL")
+            return ServerStatus(ok: false, latency: 0, clientInfo: nil, message: "Bad URL".loc)
         }
         var request = URLRequest(url: base.appendingPathComponent("v3").appendingPathComponent("client_info"))
         request.timeoutInterval = 8
@@ -179,7 +236,7 @@ final class AnisetteDataHelper
             let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
             let info = json?["client_info"] as? String
             return ServerStatus(ok: info != nil, latency: latency, clientInfo: info,
-                                message: info == nil ? "Not an Anisette V3 server" : nil)
+                                message: info == nil ? "Not an Anisette V3 server".loc : nil)
         } catch {
             return ServerStatus(ok: false, latency: Date().timeIntervalSince(start), clientInfo: nil,
                                 message: (error as NSError).localizedDescription)
@@ -200,15 +257,24 @@ final class AnisetteDataHelper
         return formatter.string(from: Date())
     }
 
-    func extractAnisetteData(_ data: Data, _ response: HTTPURLResponse?, v3: Bool, retried: Bool = false) async throws -> AnisetteData {
+    /// "fa_IR", never "fa_IR@calendar=persian;numbers=latn": the extra
+    /// keywords iOS adds for a custom calendar don't belong in a header.
+    private static var localeIdentifier: String {
+        let locale = Locale.current
+        let language = locale.language.languageCode?.identifier ?? "en"
+        guard let region = locale.region?.identifier else { return language }
+        return "\(language)_\(region)"
+    }
+
+    private func extractAnisetteData(_ data: Data, _ response: HTTPURLResponse?, request id: UUID, retried: Bool) async throws -> AnisetteData {
         if let status = response?.statusCode, !(200..<300).contains(status) {
             let body = String(data: data, encoding: .utf8) ?? ""
             self.printOut("Anisette server answered HTTP \(status): \(body.prefix(300))")
-            throw "The anisette server answered HTTP \(status). Try another server."
+            throw "The anisette server answered HTTP %d. Try another server.".localizeWithFormat(status)
         }
 
         guard let raw = try? JSONSerialization.jsonObject(with: data, options: []) as? [String: Any] else {
-            throw "Invalid anisette (the returned data may not be in JSON)"
+            throw "Invalid anisette (the returned data may not be in JSON)".loc
         }
         // Values may be strings or numbers depending on the server.
         var json: [String: String] = [:]
@@ -217,14 +283,15 @@ final class AnisetteDataHelper
             else if let n = value as? NSNumber { json[key] = n.stringValue }
         }
 
-        if v3, json["result"] == "GetHeadersError" {
+        if json["result"] == "GetHeadersError" {
             let message = json["message"] ?? "no message"
             self.printOut("Error getting V3 headers: \(message)")
             if !retried, message.contains("-45061") || message.contains("adi_pb too large") {
                 // The saved identity was made for another ADI library.
                 self.printOut("Identity doesn't fit this server, provisioning a new one")
+                try ensureCurrent(id)
                 Keychain.shared.adiPb = nil
-                return try await provision()
+                return try await provision(request: id)
             }
             throw message
         }
@@ -234,24 +301,15 @@ final class AnisetteDataHelper
         if let oneTimePassword = json["X-Apple-I-MD"] { formattedJSON["oneTimePassword"] = oneTimePassword }
         if let routingInfo = json["X-Apple-I-MD-RINFO"] { formattedJSON["routingInfo"] = routingInfo }
 
-        if v3 {
-            guard let clientInfo, let mdLu, let deviceId else {
-                throw "Client info is missing. Please try again."
-            }
-            formattedJSON["deviceDescription"] = clientInfo
-            formattedJSON["localUserID"] = mdLu
-            formattedJSON["deviceUniqueIdentifier"] = deviceId
-            formattedJSON["date"] = Self.utcTimestamp()
-            formattedJSON["locale"] = Locale.current.identifier
-            formattedJSON["timeZone"] = TimeZone.current.abbreviation() ?? "UTC"
-        } else {
-            if let deviceDescription = json["X-MMe-Client-Info"] { formattedJSON["deviceDescription"] = deviceDescription }
-            if let localUserID = json["X-Apple-I-MD-LU"] { formattedJSON["localUserID"] = localUserID }
-            if let deviceUniqueIdentifier = json["X-Mme-Device-Id"] { formattedJSON["deviceUniqueIdentifier"] = deviceUniqueIdentifier }
-            if let date = json["X-Apple-I-Client-Time"] { formattedJSON["date"] = date }
-            if let locale = json["X-Apple-Locale"] { formattedJSON["locale"] = locale }
-            if let timeZone = json["X-Apple-I-TimeZone"] { formattedJSON["timeZone"] = timeZone }
+        guard let clientInfo, let mdLu, let deviceId else {
+            throw "Client info is missing. Please try again.".loc
         }
+        formattedJSON["deviceDescription"] = clientInfo
+        formattedJSON["localUserID"] = mdLu
+        formattedJSON["deviceUniqueIdentifier"] = deviceId
+        formattedJSON["date"] = Self.utcTimestamp()
+        formattedJSON["locale"] = Self.localeIdentifier
+        formattedJSON["timeZone"] = TimeZone.current.abbreviation() ?? "UTC"
 
         if let version = response?.value(forHTTPHeaderField: "Implementation-Version") {
             self.printOut("Implementation-Version: \(version)")
@@ -264,20 +322,20 @@ final class AnisetteDataHelper
             return anisette
         } catch {
             self.printOut("Anisette is invalid: \(error)")
-            throw "Invalid anisette (the returned data may not have all the required fields)"
+            throw "Invalid anisette (the returned data may not have all the required fields)".loc
         }
     }
 
     // MARK: - V3: PROVISIONING
 
-    func provision() async throws -> AnisetteData {
-        try await fetchClientInfo()
+    private func provision(request id: UUID) async throws -> AnisetteData {
+        try await fetchClientInfo(request: id)
         self.printOut("Getting provisioning URLs")
         var request = self.buildAppleRequest(url: URL(string: "https://gsa.apple.com/grandslam/GsService2/lookup")!)
         request.httpMethod = "GET"
         let (data, response) = try await session.data(for: request)
         if let status = (response as? HTTPURLResponse)?.statusCode, status == 503 {
-            throw "Apple answered HTTP 503 (Service Temporarily Unavailable) for this client. Try another anisette server."
+            throw "Apple answered HTTP 503 (Service Temporarily Unavailable) for this client. Try another anisette server.".loc
         }
         if
            let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? Dictionary<String, Dictionary<String, Any>>,
@@ -288,29 +346,29 @@ final class AnisetteDataHelper
             self.startProvisioningURL = startProvisioningURL
             self.endProvisioningURL = endProvisioningURL
             self.printOut("Starting a provisioning session")
-            return try await self.startProvisioningSession()
+            return try await self.startProvisioningSession(request: id)
         } else {
             self.printOut("Apple didn't give valid URLs! Got response: \(String(data: data, encoding: .utf8)?.prefix(300) ?? "not utf8")")
-            throw "Apple didn't give valid URLs. Please try again later"
+            throw "Apple didn't give valid URLs. Please try again later".loc
         }
     }
 
-    func startProvisioningSession() async throws -> AnisetteData {
-        guard let url else { throw "No Anisette Server Found!" }
+    private func startProvisioningSession(request id: UUID) async throws -> AnisetteData {
+        guard let url else { throw "No Anisette Server Found!".loc }
         let provisioningSessionURL = self.webSocketURL(from: url.appendingPathComponent("v3").appendingPathComponent("provisioning_session"))
         var wsRequest = URLRequest(url: provisioningSessionURL)
         wsRequest.timeoutInterval = 20
         let socket = session.webSocketTask(with: wsRequest)
         self.socket = socket
         socket.resume()
-        try await self.receiveProvisioningMessages(from: socket)
+        try await self.receiveProvisioningMessages(from: socket, request: id)
         guard let identifier = Keychain.shared.identifier, let adiPb = Keychain.shared.adiPb else {
-            throw "Provisioning finished without an identity. Please try again."
+            throw "Provisioning finished without an identity. Please try again.".loc
         }
-        return try await self.fetchAnisetteV3(identifier, adiPb, retried: true)
+        return try await self.fetchAnisetteV3(identifier, adiPb, request: id, retried: true)
     }
 
-    private func receiveProvisioningMessages(from socket: URLSessionWebSocketTask) async throws {
+    private func receiveProvisioningMessages(from socket: URLSessionWebSocketTask, request id: UUID) async throws {
         self.printOut("Connected")
         defer {
             socket.cancel(with: .normalClosure, reason: nil)
@@ -323,35 +381,35 @@ final class AnisetteDataHelper
             let message = try await socket.receive()
             switch message {
             case .string(let string):
-                if try await handleProvisioningMessage(string, socket: socket) {
+                if try await handleProvisioningMessage(string, socket: socket, request: id) {
                     return
                 }
             case .data(let data):
                 if let string = String(data: data, encoding: .utf8),
-                   try await handleProvisioningMessage(string, socket: socket) {
+                   try await handleProvisioningMessage(string, socket: socket, request: id) {
                     return
                 }
             @unknown default:
-                throw "The server sent an unknown WebSocket message"
+                throw "The server sent an unknown WebSocket message".loc
             }
         }
     }
 
-    private func handleProvisioningMessage(_ string: String, socket: URLSessionWebSocketTask) async throws -> Bool {
+    private func handleProvisioningMessage(_ string: String, socket: URLSessionWebSocketTask, request id: UUID) async throws -> Bool {
         guard let data = string.data(using: .utf8),
               let json = try JSONSerialization.jsonObject(with: data, options: []) as? [String: Any] else {
-            throw "The server didn't give valid JSON"
+            throw "The server didn't give valid JSON".loc
         }
 
         guard let result = json["result"] as? String else {
             self.printOut("The server didn't give us a result")
-            throw "The server didn't give us a result"
+            throw "The server didn't give us a result".loc
         }
 
         self.printOut("Received result: \(result)")
         switch result {
         case "GiveIdentifier":
-            guard let identifier = Keychain.shared.identifier else { throw "Missing identifier" }
+            guard let identifier = Keychain.shared.identifier else { throw "Missing identifier".loc }
             try await socket.sendJSON(["identifier": identifier])
 
         case "GiveStartProvisioningData":
@@ -360,7 +418,7 @@ final class AnisetteDataHelper
 
         case "GiveEndProvisioningData":
             guard let cpim = json["cpim"] as? String else {
-                throw "The server didn't give us a cpim"
+                throw "The server didn't give us a cpim".loc
             }
             let endProvisioningData = try await self.fetchEndProvisioningData(cpim: cpim)
             try await socket.sendJSON(endProvisioningData)
@@ -368,8 +426,9 @@ final class AnisetteDataHelper
         case "ProvisioningSuccess":
             self.printOut("Provisioning succeeded!")
             guard let adiPb = json["adi_pb"] as? String else {
-                throw "The server didn't give us an adi.pb file"
+                throw "The server didn't give us an adi.pb file".loc
             }
+            try ensureCurrent(id)
             Keychain.shared.adiPb = adiPb
             return true
 
@@ -385,7 +444,7 @@ final class AnisetteDataHelper
     }
 
     private func fetchStartProvisioningData() async throws -> String {
-        guard let startProvisioningURL else { throw "Missing provisioning URL" }
+        guard let startProvisioningURL else { throw "Missing provisioning URL".loc }
         let body = [
             "Header": [String: Any](),
             "Request": [String: Any](),
@@ -400,12 +459,12 @@ final class AnisetteDataHelper
             return spim
         } else {
             self.printOut("Apple didn't give valid start provisioning data! Got response: \(String(data: data, encoding: .utf8)?.prefix(300) ?? "not utf8")")
-            throw "Apple didn't give valid start provisioning data. Please try again later"
+            throw "Apple didn't give valid start provisioning data. Please try again later".loc
         }
     }
 
     private func fetchEndProvisioningData(cpim: String) async throws -> [String: String] {
-        guard let endProvisioningURL else { throw "Missing provisioning URL" }
+        guard let endProvisioningURL else { throw "Missing provisioning URL".loc }
         let body = [
             "Header": [String: Any](),
             "Request": [
@@ -423,7 +482,7 @@ final class AnisetteDataHelper
             return ["ptm": ptm, "tk": tk]
         } else {
             self.printOut("Apple didn't give valid end provisioning data! Got response: \(String(data: data, encoding: .utf8)?.prefix(300) ?? "not utf8")")
-            throw "Apple didn't give valid end provisioning data. Please try again later"
+            throw "Apple didn't give valid end provisioning data. Please try again later".loc
         }
     }
 
@@ -454,14 +513,14 @@ final class AnisetteDataHelper
         if let deviceId { request.setValue(deviceId, forHTTPHeaderField: "X-Mme-Device-Id") }
 
         request.setValue(Self.utcTimestamp(), forHTTPHeaderField: "X-Apple-I-Client-Time")
-        request.setValue(Locale.current.identifier, forHTTPHeaderField: "X-Apple-Locale")
+        request.setValue(Self.localeIdentifier, forHTTPHeaderField: "X-Apple-Locale")
         request.setValue(TimeZone.current.abbreviation(), forHTTPHeaderField: "X-Apple-I-TimeZone")
         return request
     }
 
     // MARK: - V3: FETCHING
 
-    func fetchClientInfo() async throws {
+    private func fetchClientInfo(request id: UUID) async throws {
         if  self.clientInfo != nil &&
                 self.userAgent != nil &&
                 self.mdLu != nil &&
@@ -469,7 +528,7 @@ final class AnisetteDataHelper
                 Keychain.shared.identifier != nil {
             return
         }
-        guard let url else { throw "No Anisette Server Found!" }
+        guard let url else { throw "No Anisette Server Found!".loc }
 
         let clientInfoURL = url.appendingPathComponent("v3").appendingPathComponent("client_info")
         self.printOut("Fetching client_info from: \(clientInfoURL.absoluteString)")
@@ -490,10 +549,12 @@ final class AnisetteDataHelper
             }
         } catch {
             self.printOut("Failed to fetch client_info: \(error.localizedDescription)")
-            throw "Couldn't reach the anisette server (\(error.localizedDescription)). Try another server."
+            throw "Couldn't reach the anisette server (%@). Try another server.".localizeWithFormat(error.localizedDescription)
         }
 
-        let picked = Self.clientInfoToUse(advertised: advertised, userAgent: advertisedUA)
+        try ensureCurrent(id)
+        let picked = Self.clientInfoToUse(advertised: advertised, userAgent: advertisedUA,
+                                          library: AnisetteServers.library(of: url.absoluteString))
         self.clientInfo = picked.clientInfo
         self.userAgent = picked.userAgent
 
@@ -510,7 +571,7 @@ final class AnisetteDataHelper
             var bytes = [UInt8](repeating: 0, count: 16)
             let status = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
             guard status == errSecSuccess else {
-                throw "Couldn't generate identifier"
+                throw "Couldn't generate identifier".loc
             }
             Keychain.shared.identifier = Data(bytes).base64EncodedString()
         }
@@ -519,7 +580,7 @@ final class AnisetteDataHelper
               let decoded = Data(base64Encoded: identifier), decoded.count == 16 else {
             Keychain.shared.identifier = nil
             Keychain.shared.adiPb = nil
-            throw "The saved anisette identifier is corrupted and was reset. Please try again."
+            throw "The saved anisette identifier is corrupted and was reset. Please try again.".loc
         }
         self.mdLu = decoded.sha256().hexEncodedString()
         let uuid = decoded.withUnsafeBytes { raw -> UUID in
@@ -530,9 +591,9 @@ final class AnisetteDataHelper
         self.deviceId = uuid.uuidString.uppercased()
     }
 
-    func fetchAnisetteV3(_ identifier: String, _ adiPb: String, retried: Bool = false) async throws -> AnisetteData {
-        try await fetchClientInfo()
-        guard let url else { throw "No Anisette Server Found!" }
+    private func fetchAnisetteV3(_ identifier: String, _ adiPb: String, request id: UUID, retried: Bool = false) async throws -> AnisetteData {
+        try await fetchClientInfo(request: id)
+        guard let url else { throw "No Anisette Server Found!".loc }
         self.printOut("Fetching anisette V3")
         var request = URLRequest(url: url.appendingPathComponent("v3").appendingPathComponent("get_headers"))
         request.httpMethod = "POST"
@@ -543,7 +604,7 @@ final class AnisetteDataHelper
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         let (data, response) = try await session.data(for: request)
 
-        return try await self.extractAnisetteData(data, response as? HTTPURLResponse, v3: true, retried: retried)
+        return try await self.extractAnisetteData(data, response as? HTTPURLResponse, request: id, retried: retried)
     }
 
     private func printOut(_ text: String?){

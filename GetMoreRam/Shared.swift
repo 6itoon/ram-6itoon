@@ -126,55 +126,18 @@ enum AnisetteServers {
     static func validate(_ input: String) throws -> String {
         var s = normalized(input)
         if !s.isEmpty, !s.contains("://") { s = "https://" + s }
-        guard let url = URL(string: s), let scheme = url.scheme?.lowercased(),
-              scheme == "https" || scheme == "http", let host = url.host, !host.isEmpty else {
+        guard var parts = URLComponents(string: s), let scheme = parts.scheme?.lowercased(),
+              scheme == "https" || scheme == "http", let host = parts.host, !host.isEmpty else {
             throw "That doesn't look like a server address.".loc
         }
-        return s
-    }
-}
-
-// MARK: - Alerts
-
-class AlertHelper<T> : ObservableObject {
-    @Published var show = false
-    private var result : T?
-    private var c : CheckedContinuation<Void, Never>? = nil
-
-    func open() async -> T? {
-        await withCheckedContinuation { c in
-            self.c = c
-            Task { await MainActor.run {
-                self.show = true
-            }}
+        // "HTTPS://" typed by autocorrect would break the WebSocket address.
+        parts.scheme = scheme
+        parts.query = nil
+        parts.fragment = nil
+        guard let cleaned = parts.string else {
+            throw "That doesn't look like a server address.".loc
         }
-        return self.result
-    }
-
-    func close(result: T?) {
-        if let c {
-            self.result = result
-            c.resume()
-            self.c = nil
-        }
-        DispatchQueue.main.async {
-            self.show = false
-        }
-    }
-}
-typealias YesNoHelper = AlertHelper<Bool>
-
-class InputHelper : AlertHelper<String> {
-    @Published var initVal = ""
-
-    func open(initVal: String) async -> String? {
-        self.initVal = initVal
-        return await super.open()
-    }
-
-    override func open() async -> String? {
-        self.initVal = ""
-        return await super.open()
+        return normalized(cleaned)
     }
 }
 
@@ -211,12 +174,12 @@ enum Haptics {
 class SharedModel: ObservableObject {
     @Published var isLogin = false
     @AppStorage("AnisetteServer") var anisetteServerURL = AnisetteServerOption.defaultURL
-    @AppStorage("AnisetteServerPresetId") var anisettePresetId = AnisetteServerOption.defaultURL
     /// Optional client-info override; empty means automatic.
     @AppStorage("CustomClientInfo") var customClientInfo = ""
-    /// Bundle IDs this app has added Increased Memory Limit to, per team
-    /// ("TEAMID|bundle.id"), newline-separated.
-    @AppStorage("EnabledBundleIDs") private var enabledBundleIDsRaw = ""
+    /// Capabilities this app has added: "TEAMID|appIdId|CAPABILITY",
+    /// newline-separated. Keyed by Apple's id for the App ID, because a new
+    /// App ID with an old bundle ID starts without any capability.
+    @AppStorage("EnabledCapabilities") private var enabledCapabilitiesRaw = ""
     @Published var session: AppleAPISession?
     @Published var account: Account?
     @Published var team: Team?
@@ -226,70 +189,77 @@ class SharedModel: ObservableObject {
         // longer sign in, so move anyone still on them to the new default.
         let legacy = ["https://ani.sidestore.io", "https://ani.sidestore.app", "https://ani.neoarz.com"]
         if legacy.contains(AnisetteServers.normalized(anisetteServerURL)) && !UserDefaults.standard.bool(forKey: "MigratedAnisette2026_12") {
+            AnisetteDataHelper.shared.switchIdentity(from: anisetteServerURL, to: AnisetteServerOption.defaultURL)
             anisetteServerURL = AnisetteServerOption.defaultURL
-            anisettePresetId = AnisetteServerOption.defaultURL
         }
         UserDefaults.standard.set(true, forKey: "MigratedAnisette2026_12")
+        // Up to 1.2 the marks were kept by bundle ID and went stale when an
+        // App ID expired and was made again.
+        UserDefaults.standard.removeObject(forKey: "EnabledBundleIDs")
 
         AnisetteDataHelper.shared.url = URL(string: anisetteServerURL)
         AnisetteDataHelper.shared.customClientInfo = customClientInfo
     }
 
-    func applyAnisetteServer(_ url: String) {
+    /// Whether moving to `url` ends the current session: a sign-in belongs to
+    /// the anisette identity it was made with.
+    func changingServerSignsOut(_ url: String) -> Bool {
+        session != nil && AnisetteServers.identityGroup(of: anisetteServerURL) != AnisetteServers.identityGroup(of: url)
+    }
+
+    /// Returns true if the change ended the current session.
+    @discardableResult
+    func applyAnisetteServer(_ url: String) -> Bool {
         let old = anisetteServerURL
         let new = AnisetteServers.normalized(url)
-        guard AnisetteServers.normalized(old) != new else { return }
+        guard AnisetteServers.normalized(old) != new else { return false }
+        let endsSession = changingServerSignsOut(new)
         // Keep the identity for the old server's library, and switch to the
         // one saved for the new server's library (or none, to provision).
         AnisetteDataHelper.shared.switchIdentity(from: old, to: new)
         anisetteServerURL = new
         AnisetteDataHelper.shared.url = URL(string: new)
+        if endsSession { signOut() }
+        return endsSession
     }
 
     func applyCustomClientInfo(_ value: String) {
         customClientInfo = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        AnisetteDataHelper.shared.abandonCurrentRequest()
         AnisetteDataHelper.shared.customClientInfo = customClientInfo
         AnisetteDataHelper.shared.resetClientInfo()
     }
 
     // MARK: Capabilities
 
-    /// Capabilities added by this app, per team and bundle ID:
-    /// "TEAMID|bundle.id|CAPABILITY", newline-separated. Lines from 1.1 have
-    /// no capability part and mean Increased Memory Limit.
     private var enabledSet: Set<String> {
-        Set(enabledBundleIDsRaw.split(separator: "\n").map(String.init))
+        Set(enabledCapabilitiesRaw.split(separator: "\n").map(String.init))
     }
 
-    func markedCapabilities(_ bundleID: String) -> Set<String> {
+    func markedCapabilities(_ appIdId: String) -> Set<String> {
         guard let team else { return [] }
-        let prefix = "\(team.identifier)|\(bundleID)"
-        var result = Set<String>()
-        for line in enabledSet where line == prefix || line.hasPrefix(prefix + "|") {
-            if line == prefix {
-                result.insert(Capability.increasedMemory.id)
-            } else {
-                result.insert(String(line.dropFirst(prefix.count + 1)))
-            }
-        }
-        return result
+        let prefix = "\(team.identifier)|\(appIdId)|"
+        return Set(enabledSet.filter { $0.hasPrefix(prefix) }.map { String($0.dropFirst(prefix.count)) })
     }
 
-    func markEnabled(_ bundleID: String, capability: String) {
+    func markEnabled(_ appIdId: String, capability: String) {
         guard let team else { return }
         var set = enabledSet
-        set.insert("\(team.identifier)|\(bundleID)|\(capability)")
-        enabledBundleIDsRaw = set.sorted().joined(separator: "\n")
+        set.insert("\(team.identifier)|\(appIdId)|\(capability)")
+        enabledCapabilitiesRaw = set.sorted().joined(separator: "\n")
         objectWillChange.send()
     }
 
-    func forgetMarks(_ bundleID: String) {
+    /// Drops the marks of this team's App IDs that no longer exist.
+    func keepMarks(onlyFor appIdIds: Set<String>) {
         guard let team else { return }
-        let prefix = "\(team.identifier)|\(bundleID)"
-        enabledBundleIDsRaw = enabledSet
-            .filter { $0 != prefix && !$0.hasPrefix(prefix + "|") }
-            .sorted().joined(separator: "\n")
-        objectWillChange.send()
+        let prefix = "\(team.identifier)|"
+        let kept = enabledSet.filter { line in
+            guard line.hasPrefix(prefix) else { return true }
+            let id = line.dropFirst(prefix.count).prefix { $0 != "|" }
+            return appIdIds.contains(String(id))
+        }
+        enabledCapabilitiesRaw = kept.sorted().joined(separator: "\n")
     }
 
     /// Capabilities chosen for "Apply" and "Enable All", comma-separated.
@@ -312,13 +282,22 @@ class SharedModel: ObservableObject {
 
     @AppStorage("ExpiryReminders") var expiryReminders = false
 
+    private var anisetteRefreshedAt = Date.distantPast
+
     /// Gives the session fresh anisette data. The one-time password in it
-    /// expires within minutes, so a long session or a batch would otherwise
-    /// start failing (idea from SideInstaller's per-request headers).
+    /// expires within a minute or so, so a long session or a batch would
+    /// otherwise start failing. Skipped while the current one is still fresh,
+    /// so a batch doesn't hammer the anisette server.
+    @MainActor
     func refreshAnisette() async {
-        guard let session else { return }
-        if let fresh = try? await AnisetteDataHelper.shared.getAnisetteData() {
+        guard let session, Date().timeIntervalSince(anisetteRefreshedAt) > 20 else { return }
+        do {
+            let fresh = try await AnisetteDataHelper.shared.getAnisetteData()
+            guard self.session === session else { return }
             session.anisetteData = fresh
+            anisetteRefreshedAt = Date()
+        } catch {
+            LogStore.shared.append("Couldn't refresh anisette data: \(error.localizedDescription)")
         }
     }
 
@@ -327,6 +306,7 @@ class SharedModel: ObservableObject {
         account = nil
         team = nil
         isLogin = false
+        anisetteRefreshedAt = .distantPast
     }
 }
 
@@ -386,7 +366,10 @@ enum ErrorHints {
         if t.contains("-80046") {
             return "Apple refuses this anisette server's kind (Android ADI). Pick a Mac ADI server or lillq in Settings › Anisette, then sign in again.".loc
         }
-        if t.contains("503") || t.contains("-80045") || t.contains("service temporarily unavailable") {
+        if t.contains("session has expired") || t.contains("(1100)") {
+            return "Your Apple session has expired. Sign out in Settings and sign in again.".loc
+        }
+        if t.range(of: #"\b503\b"#, options: .regularExpression) != nil || t.contains("-80045") || t.contains("service temporarily unavailable") {
             return "Apple turned this client away. Choose lillq or a Mac ADI server, leave Client Info on Automatic, and try again in a few minutes.".loc
         }
         if t.contains("-23782") || t.contains("10.13 or later") {
@@ -395,7 +378,7 @@ enum ErrorHints {
         if t.contains("-22410") || t.contains("-45061") || t.contains("adi_pb too large") || t.contains("not provisioned") {
             return "The anisette identity doesn't fit this server. Use Troubleshooting › Reset Anisette Identity, then sign in again.".loc
         }
-        if t.contains("-20101") || t.contains("incorrect") && t.contains("password") {
+        if t.contains("-20101") || (t.contains("incorrect") && t.contains("password")) {
             return "The Apple ID or password is wrong.".loc
         }
         if t.contains("-36607") || t.contains("timed out") || t.contains("-1001") {

@@ -32,8 +32,13 @@ enum Theme {
 /// OLED black under a slow, low-opacity blue mesh gradient whose control
 /// points sway on sine waves.
 struct AppBackground: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+
     var body: some View {
-        TimelineView(.animation) { timeline in
+        // The sway is slow: 20 frames a second look the same as 120 and spare
+        // the battery.
+        TimelineView(.animation(minimumInterval: 1.0 / 20, paused: reduceMotion || scenePhase != .active)) { timeline in
             let t = timeline.date.timeIntervalSinceReferenceDate
             ZStack {
                 Color.black
@@ -176,6 +181,8 @@ struct StatusPill: View {
     var body: some View {
         Label(text, systemImage: systemImage)
             .font(.caption.weight(.semibold))
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
             .foregroundStyle(color)
             .padding(.horizontal, 12)
             .padding(.vertical, 7)
@@ -335,6 +342,8 @@ struct SecondaryButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.subheadline.weight(.semibold))
+            .lineLimit(2)
+            .minimumScaleFactor(0.8)
             .foregroundStyle(tint)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 14)

@@ -51,16 +51,18 @@ final class LogStore: ObservableObject {
 
 enum LogRedactor {
     private static let patterns: [(NSRegularExpression, String)] = {
-        let raw: [(String, String)] = [
+        let raw: [(String, NSRegularExpression.Options, String)] = [
             // e-mail addresses
-            (#"[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}"#, "<email>"),
+            (#"[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}"#, .caseInsensitive, "<email>"),
             // one-time passwords / machine IDs / adi.pb blobs (long base64)
-            (#"[A-Za-z0-9+/]{40,}={0,2}"#, "<redacted>"),
+            (#"[A-Za-z0-9+/]{40,}={0,2}"#, [], "<redacted>"),
             // device / user identifiers (long hex)
-            (#"\b[0-9A-F]{32,}\b"#, "<id>"),
+            (#"\b[0-9A-F]{32,}\b"#, .caseInsensitive, "<id>"),
+            // Apple team IDs, which end SideStore's bundle IDs
+            (#"\b(?=[A-Z]*[0-9])(?=[0-9]*[A-Z])[A-Z0-9]{10}\b"#, [], "<team>"),
         ]
-        return raw.compactMap { pattern, replacement in
-            (try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive])).map { ($0, replacement) }
+        return raw.compactMap { pattern, options, replacement in
+            (try? NSRegularExpression(pattern: pattern, options: options)).map { ($0, replacement) }
         }
     }()
 

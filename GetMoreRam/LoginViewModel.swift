@@ -21,17 +21,41 @@ class LoginViewModel: ObservableObject {
     @Published private(set) var isVerificationCodeSubmitting = false
     @Published var logs = ""
     @Published var availableTeams: [Team] = []
-    
+    /// The Apple ID in the keychain. Kept here because the settings screen
+    /// redraws often and a keychain read each time is slow.
+    @Published private(set) var savedAppleID: String?
+
+    /// Whether the current attempt got as far as sending a 2FA code.
+    private var didSubmitCode = false
+
     private var verificationCodeHandler: ((String?) -> Void)?
     private var isAuthenticationCancellationRequested = false
     
+    init() {
+        reloadSavedAppleID()
+    }
+
+    func reloadSavedAppleID() {
+        savedAppleID = Keychain.shared.hasSavedCredentials ? Keychain.shared.appleIDEmailAddress : nil
+    }
+
+    /// The code in plain 0-9 digits. A Persian or Arabic keyboard types ۱۲۳,
+    /// which Apple rejects as a wrong code.
+    var normalizedVerificationCode: String {
+        verificationCode.compactMap { character in
+            guard character.isNumber, let value = character.wholeNumberValue, value < 10 else { return nil }
+            return String(value)
+        }.joined()
+    }
+
     func submitVerificationCode() {
         guard !isVerificationCodeSubmitting,
               let verificationCodeHandler else { return }
 
         self.verificationCodeHandler = nil
         isVerificationCodeSubmitting = true
-        verificationCodeHandler(verificationCode)
+        didSubmitCode = true
+        verificationCodeHandler(normalizedVerificationCode)
     }
 
     func cancelAuthentication() {
@@ -57,17 +81,17 @@ class LoginViewModel: ObservableObject {
         isLoginInProgress = true
         isAuthenticationCancellationRequested = false
         
-        func logging(text: String) {
-            LogStore.shared.append(text)
+        let show: (String) -> Void = { [weak self] text in
+            let line = LogRedactor.redact(text) + "\n"
             Task { @MainActor [weak self] in
-                self?.logs.append("\(text)\n")
+                self?.logs.append(line)
             }
         }
-        
-        AnisetteDataHelper.shared.loggingFunc = { text in
-            Task { @MainActor [weak self] in
-                self?.logs.append("\(text)\n")
-            }
+        AnisetteDataHelper.shared.loggingFunc = show
+
+        func logging(text: String) {
+            LogStore.shared.append(text)
+            show(text)
         }
 
         defer {
@@ -88,30 +112,24 @@ class LoginViewModel: ObservableObject {
 
         do {
             logging(text: "Signing in…")
-            let anisetteData = try await AnisetteDataHelper.shared.getAnisetteData()
+            // Ask the server again which client Apple accepts; it can change
+            // while the app stays open.
+            AnisetteDataHelper.shared.abandonCurrentRequest()
+            AnisetteDataHelper.shared.resetClientInfo()
+            let (account, session) = try await signInRetryingOnce(appleID: appleID, password: password)
 
-            let (account, session) = try await AppleAPI.shared.authenticate(appleID: appleID, password: password, anisetteData: anisetteData) { [weak self] completionHandler in
-                guard let self else {
-                    completionHandler(nil)
-                    return
-                }
-
-                await self.prepareForVerification(using: completionHandler)
-            }
-
-            guard !isAuthenticationCancellationRequested else {
-                throw CancellationError()
-            }
-
+            try checkCancellation()
             logging(text: "Successfully signed in")
+            Keychain.shared.appleIDEmailAddress = appleID
+            Keychain.shared.appleIDPassword = password
+            reloadSavedAppleID()
+
+            let teams = try await fetchTeams(for: account, session: session)
+            try checkCancellation()
+            logging(text: "Successfully fetched \(teams.count) team(s)")
 
             DataManager.shared.model.account = account
             DataManager.shared.model.session = session
-            Keychain.shared.appleIDEmailAddress = appleID
-            Keychain.shared.appleIDPassword = password
-
-            let teams = try await fetchTeams(for: account, session: session)
-            logging(text: "Successfully fetched \(teams.count) team(s)")
             availableTeams = teams
 
             // Only forget what was typed once it worked, so a failed attempt
@@ -124,6 +142,38 @@ class LoginViewModel: ObservableObject {
             }
             logging(text: "Sign-in failed: \(error.localizedDescription)")
             throw error
+        }
+    }
+
+    private func checkCancellation() throws {
+        if isAuthenticationCancellationRequested { throw CancellationError() }
+    }
+
+    private func signInRetryingOnce(appleID: String, password: String) async throws -> (Account, AppleAPISession) {
+        didSubmitCode = false
+        do {
+            return try await signIn(appleID: appleID, password: password)
+        } catch AppleAPIError.invalidAnisetteData {
+            // Typing the code can take longer than the one-time password
+            // lives. This device is trusted by then, so fresh data is enough.
+            guard didSubmitCode, !isAuthenticationCancellationRequested else {
+                throw AppleAPIError.invalidAnisetteData
+            }
+            LogStore.shared.append("Anisette data expired while entering the code, trying again")
+            return try await signIn(appleID: appleID, password: password)
+        }
+    }
+
+    private func signIn(appleID: String, password: String) async throws -> (Account, AppleAPISession) {
+        let anisetteData = try await AnisetteDataHelper.shared.getAnisetteData()
+        try checkCancellation()
+        return try await AppleAPI.shared.authenticate(appleID: appleID, password: password, anisetteData: anisetteData) { [weak self] completionHandler in
+            guard let self else {
+                completionHandler(nil)
+                return
+            }
+
+            await self.prepareForVerification(using: completionHandler)
         }
     }
 
@@ -150,14 +200,12 @@ class LoginViewModel: ObservableObject {
         isVerificationCodeSubmitting = false
     }
     
-    func fetchTeams(for account: Account, session: AppleAPISession) async throws -> [Team]
+    private func fetchTeams(for account: Account, session: AppleAPISession) async throws -> [Team]
     {
-
-        let fetchedTeams = try await AppleAPI.shared.fetchTeamsForAccount(account: account, session: session)
-        guard !fetchedTeams.isEmpty else {
-            throw "Unable to Fetch Team!"
+        do {
+            return try await AppleAPI.shared.fetchTeamsForAccount(account: account, session: session)
+        } catch AppleAPIError.noTeams {
+            throw "This Apple ID has no developer team. Open developer.apple.com/account once and accept the agreement.".loc
         }
-        
-        return fetchedTeams
     }
 }

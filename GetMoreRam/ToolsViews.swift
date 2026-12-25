@@ -16,6 +16,7 @@ struct ServerTesterView: View {
 
     @State private var results: [String: AnisetteDataHelper.ServerStatus] = [:]
     @State private var isTesting = false
+    @State private var pendingURL: String?
 
     private var servers: [AnisetteServerOption] {
         var list = presetAnisetteServers.filter { !$0.isCustom }
@@ -60,9 +61,7 @@ struct ServerTesterView: View {
                                     .foregroundStyle(.green)
                                 if AnisetteServers.normalized(best.url) != AnisetteServers.normalized(sharedModel.anisetteServerURL) {
                                     Button {
-                                        sharedModel.anisettePresetId = best.id
-                                        sharedModel.applyAnisetteServer(best.url)
-                                        Haptics.success()
+                                        choose(best.url)
                                     } label: {
                                         Label("Use This Server".loc, systemImage: "checkmark")
                                     }
@@ -102,18 +101,36 @@ struct ServerTesterView: View {
                 }
             }
             .task { await runTests() }
+            .confirmationDialog("Change server?".loc,
+                                isPresented: Binding(get: { pendingURL != nil }, set: { if !$0 { pendingURL = nil } }),
+                                titleVisibility: .visible, presenting: pendingURL) { url in
+                Button("Change and sign out".loc, role: .destructive) {
+                    sharedModel.applyAnisetteServer(url)
+                    Haptics.success()
+                }
+                Button("Cancel".loc, role: .cancel) {}
+            } message: { _ in
+                Text("Your sign-in belongs to the current kind of server. After this change you need to sign in again.".loc)
+            }
         }
         .preferredColorScheme(.dark)
         .tint(Theme.accent)
+    }
+
+    private func choose(_ url: String) {
+        if sharedModel.changingServerSignsOut(url) {
+            pendingURL = url
+        } else {
+            sharedModel.applyAnisetteServer(url)
+            Haptics.success()
+        }
     }
 
     @ViewBuilder
     private func row(_ server: AnisetteServerOption) -> some View {
         let isCurrent = AnisetteServers.normalized(server.url) == AnisetteServers.normalized(sharedModel.anisetteServerURL)
         Button {
-            sharedModel.anisettePresetId = server.isCustom || server.library == .unknown ? "custom" : server.id
-            sharedModel.applyAnisetteServer(server.url)
-            Haptics.tap()
+            choose(server.url)
         } label: {
             HStack(spacing: 12) {
                 statusIcon(for: server)

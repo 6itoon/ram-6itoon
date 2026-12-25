@@ -83,9 +83,13 @@ struct AppIDEditView : View {
                             subtitle: viewModel.bundleID) {
                     HStack(spacing: 8) {
                         EnabledPill(enabled: viewModel.isEnabled)
-                        if let left = ExpiryFormat.remaining(until: viewModel.expirationDate) {
-                            StatusPill(text: left, systemImage: "clock.fill",
-                                       color: ExpiryFormat.color(until: viewModel.expirationDate))
+                        if viewModel.expirationDate != nil {
+                            // Counts down while the screen stays open.
+                            TimelineView(.everyMinute) { _ in
+                                StatusPill(text: ExpiryFormat.remaining(until: viewModel.expirationDate) ?? "",
+                                           systemImage: "clock.fill",
+                                           color: ExpiryFormat.color(until: viewModel.expirationDate))
+                            }
                         }
                     }
                 }
@@ -243,8 +247,8 @@ struct AppIDEditView : View {
         do {
             try await viewModel.delete()
             Haptics.success()
-            onDelete?()
             dismiss()
+            onDelete?()
         } catch {
             Haptics.error()
             errorInfo = error.detailedDescription
@@ -262,6 +266,7 @@ struct AppIDView : View {
     @State private var errorShow = false
     @State private var errorInfo = ""
     @State private var isRefreshing = false
+    @State private var loadError: String?
     @State private var confirmEnableAll = false
     @State private var confirmDeleteExpired = false
     @State private var pendingDelete: AppIDModel?
@@ -305,7 +310,7 @@ struct AppIDView : View {
                         .cascadeItem(1)
                     }
 
-                    if sharedModel.isLogin && viewModel.isFreeTeam && !viewModel.appIDs.isEmpty {
+                    if sharedModel.isLogin && viewModel.isFreeTeam && viewModel.lastUpdated != nil {
                         quotaCard.cascadeItem(1)
                     }
 
@@ -325,7 +330,7 @@ struct AppIDView : View {
                             }
                         }
                         .buttonStyle(PrimaryButtonStyle())
-                        .disabled(isRefreshing || !sharedModel.isLogin)
+                        .disabled(isRefreshing || viewModel.batchProgress != nil || !sharedModel.isLogin)
 
                         if !pendingForAll.isEmpty {
                             Button {
@@ -344,6 +349,21 @@ struct AppIDView : View {
                         }
                     }
                     .cascadeItem(3)
+
+                    if let loadError {
+                        CalloutCard(tint: .red) {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Label("Couldn't load App IDs".loc, systemImage: "exclamationmark.triangle.fill")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(.red)
+                                Text(loadError)
+                                    .font(.footnote)
+                                    .textSelection(.enabled)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                        .transition(.opacity)
+                    }
 
                     if let batchSummary {
                         CalloutCard(tint: Theme.accent2) {
@@ -374,7 +394,9 @@ struct AppIDView : View {
             }
             .scrollDismissesKeyboard(.interactively)
             .refreshable {
-                if sharedModel.isLogin { await refreshButtonClicked() }
+                // In its own task: SwiftUI cancels this one when the list
+                // redraws, which would fail the request with "cancelled".
+                if sharedModel.isLogin { await Task { await refreshButtonClicked() }.value }
             }
             .background(AppBackground())
             .toolbar(.hidden, for: .navigationBar)
@@ -401,13 +423,13 @@ struct AppIDView : View {
             }
             .confirmationDialog("Delete App ID".loc,
                                 isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
-                                titleVisibility: .visible) {
+                                titleVisibility: .visible, presenting: pendingDelete) { model in
                 Button("Delete".loc, role: .destructive) {
-                    if let model = pendingDelete { Task { await delete(model) } }
+                    Task { await delete(model) }
                 }
-                Button("Cancel".loc, role: .cancel) { pendingDelete = nil }
-            } message: {
-                Text(pendingDelete?.bundleID ?? "")
+                Button("Cancel".loc, role: .cancel) {}
+            } message: { model in
+                Text(model.bundleID + "\n\n" + "The app that uses it stops refreshing until it's reinstalled. On a free account this does not give back a weekly App ID slot.".loc)
             }
             .onChange(of: sharedModel.isLogin) { _, loggedIn in
                 if loggedIn {
@@ -415,6 +437,7 @@ struct AppIDView : View {
                 } else {
                     viewModel.clear()
                     batchSummary = nil
+                    loadError = nil
                 }
             }
         }
@@ -426,8 +449,7 @@ struct AppIDView : View {
         PanelCard {
             VStack(alignment: .leading, spacing: 12) {
                 SectionTitle(title: "Weekly App ID limit".loc, systemImage: "gauge.with.dots.needle.50percent")
-                let used = viewModel.activeThisWeek.count
-                let limit = AppIDViewModel.freeWeeklyLimit
+                let limit = viewModel.weeklyLimit
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text("\(viewModel.slotsLeft)")
                         .font(.system(size: 34, weight: .bold, design: .rounded))
@@ -437,14 +459,16 @@ struct AppIDView : View {
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
-                ProgressView(value: Double(min(used, limit)), total: Double(limit))
+                ProgressView(value: Double(limit - viewModel.slotsLeft), total: Double(limit))
                     .tint(viewModel.slotsLeft == 0 ? Color.red : Theme.accent2)
                 if let next = viewModel.nextSlotDate, viewModel.slotsLeft < limit {
                     Text("Next slot frees up %@".localizeWithFormat(next.formatted(.relative(presentation: .named))))
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
-                Text("Estimated from App IDs that haven't expired. Deleting an App ID does not give its slot back.".loc)
+                Text(viewModel.quotaIsEstimated
+                     ? "Estimated from App IDs that haven't expired. Deleting an App ID does not give its slot back.".loc
+                     : "Deleting an App ID does not give its slot back.".loc)
                     .font(.caption)
                     .foregroundStyle(.tertiary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -555,7 +579,10 @@ struct AppIDView : View {
                         Divider().overlay(Color.white.opacity(0.08))
                     }
                     NavigationLink {
-                        AppIDEditView(viewModel: appID, onDelete: { viewModel.remove(appID) })
+                        AppIDEditView(viewModel: appID, onDelete: {
+                            viewModel.remove(appID)
+                            Task { await viewModel.updateReminders() }
+                        })
                     } label: {
                         AppIDRow(model: appID)
                     }
@@ -593,10 +620,12 @@ struct AppIDView : View {
         defer { isRefreshing = false }
         do {
             try await viewModel.fetchAppIDs()
+            loadError = nil
         } catch {
             Haptics.error()
-            errorInfo = error.detailedDescription
-            errorShow = true
+            // Shown in the page, not as an alert: after signing in this runs
+            // while the Settings tab is in front.
+            loadError = error.detailedDescription
         }
     }
 
@@ -604,7 +633,11 @@ struct AppIDView : View {
         do {
             let missing = sharedModel.selectedCapabilities.filter { !model.has($0) }
             try await model.apply(missing)
-            if model.failures.isEmpty { Haptics.success() } else { Haptics.warning() }
+            if model.failures.isEmpty {
+                Haptics.success()
+            } else {
+                report([(model.bundleID, model.failures.joined(separator: "; ") as Error)], success: "")
+            }
             viewModel.objectWillChange.send()
         } catch {
             Haptics.error()
@@ -619,7 +652,6 @@ struct AppIDView : View {
     }
 
     func delete(_ model: AppIDModel) async {
-        pendingDelete = nil
         let failures = await viewModel.delete([model])
         report(failures, success: "Deleted %@.".localizeWithFormat(model.bundleID))
     }
@@ -661,11 +693,13 @@ private struct AppIDRow: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
                 HStack(spacing: 6) {
-                    if let left = ExpiryFormat.remaining(until: model.expirationDate) {
-                        Label(left, systemImage: "clock")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(ExpiryFormat.color(until: model.expirationDate))
-                            .labelStyle(.titleAndIcon)
+                    if model.expirationDate != nil {
+                        TimelineView(.everyMinute) { _ in
+                            Label(ExpiryFormat.remaining(until: model.expirationDate) ?? "", systemImage: "clock")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(ExpiryFormat.color(until: model.expirationDate))
+                                .labelStyle(.titleAndIcon)
+                        }
                     }
                     ForEach(Capability.all.filter { model.has($0.id) }) { capability in
                         Image(systemName: capability.systemImage)
