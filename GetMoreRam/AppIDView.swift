@@ -345,7 +345,7 @@ struct AppIDView : View {
                             }
                             .buttonStyle(SecondaryButtonStyle())
                             .frame(maxWidth: 150)
-                            .disabled(viewModel.batchProgress != nil)
+                            .disabled(viewModel.batchProgress != nil || isRefreshing)
                         }
                     }
                     .cascadeItem(3)
@@ -594,7 +594,7 @@ struct AppIDView : View {
                         } label: {
                             Label("Copy Bundle ID".loc, systemImage: "doc.on.doc")
                         }
-                        if !appID.hasAll(sharedModel.selectedCapabilities) && !appID.isExpired {
+                        if !appID.hasAll(sharedModel.selectedCapabilities) && !appID.isExpired && !appID.isWorking {
                             Button {
                                 Task { await quickEnable(appID) }
                             } label: {
@@ -615,7 +615,7 @@ struct AppIDView : View {
     // MARK: Actions
 
     func refreshButtonClicked() async {
-        guard !isRefreshing else { return }
+        guard !isRefreshing, viewModel.batchProgress == nil else { return }
         isRefreshing = true
         defer { isRefreshing = false }
         do {

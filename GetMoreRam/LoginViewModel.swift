@@ -62,6 +62,9 @@ class LoginViewModel: ObservableObject {
         guard isLoginInProgress else { return }
 
         isAuthenticationCancellationRequested = true
+        // Stop now rather than after the server's timeout, which would keep
+        // the sign-in button disabled.
+        AnisetteDataHelper.shared.abandonCurrentRequest()
 
         let verificationCodeHandler = verificationCodeHandler
         self.verificationCodeHandler = nil

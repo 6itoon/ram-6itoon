@@ -110,6 +110,10 @@ Android ADI servers (`ani.sidestore.io`, …) no longer work for sign-in: Apple 
 
 ## Changelog
 
+### 1.3.1
+- **Fixed:** false success messages when deleting or signing out during Enable All
+- **Fixed:** a refresh lost the outcome of a running change; Cancel now stops a sign-in at once
+
 ### 1.3
 - **Fixed:** sign-in errors, team picker, cancelling, Persian digits in the verification code, slow code entry
 - **Fixed:** stale "Enabled" marks, hidden refusal reasons, "cancelled" on pull to refresh

@@ -201,8 +201,11 @@ class AppIDViewModel : ObservableObject {
         model.keepMarks(onlyFor: Set(listing.items.map(\.appID.identifier)))
         maxQuantity = listing.maxQuantity
         availableQuantity = listing.availableQuantity
+        // Keep the objects a change is running on, or its outcome would land on
+        // one that is no longer in the list.
+        let busy = Dictionary(appIDs.filter(\.isWorking).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         appIDs = listing.items
-            .map { AppIDModel($0) }
+            .map { busy[$0.appID.identifier] ?? AppIDModel($0) }
             .sorted { $0.bundleID.localizedCaseInsensitiveCompare($1.bundleID) == .orderedAscending }
         lastUpdated = Date()
         LogStore.shared.append("Loaded \(listing.items.count) App ID(s)")
@@ -212,13 +215,16 @@ class AppIDViewModel : ObservableObject {
     /// Adds the selected capabilities to every App ID that lacks any of them.
     /// Returns the bundle IDs that failed with their errors.
     func enableAll(_ capabilities: [String]) async -> [(String, Error)] {
-        guard batchProgress == nil else { return [] }
+        guard batchProgress == nil else { return [("App IDs".loc, "Wait until the current change is finished.".loc as Error)] }
         let pending = appIDs.filter { !$0.hasAll(capabilities) && !$0.isExpired && !$0.isWorking }
         var failures: [(String, Error)] = []
         batchProgress = (0, pending.count)
         for (index, model) in pending.enumerated() {
             // Signed out halfway: stop instead of failing for every one left.
-            guard DataManager.shared.model.session != nil else { break }
+            guard DataManager.shared.model.session != nil else {
+                failures.append((model.bundleID, "Please Login First".loc as Error))
+                break
+            }
             do {
                 let missing = capabilities.filter { !model.has($0) }
                 try await model.apply(missing)
@@ -236,16 +242,22 @@ class AppIDViewModel : ObservableObject {
     }
 
     func remove(_ model: AppIDModel) {
-        appIDs.removeAll { $0 === model }
+        // By id: a refresh may have replaced the object meanwhile.
+        appIDs.removeAll { $0.id == model.id }
     }
 
     /// Deletes the given App IDs; returns the ones that failed.
     func delete(_ models: [AppIDModel]) async -> [(String, Error)] {
-        guard batchProgress == nil else { return [] }
+        guard batchProgress == nil else {
+            return models.map { ($0.bundleID, "Wait until the current change is finished.".loc as Error) }
+        }
         var failures: [(String, Error)] = []
         batchProgress = (0, models.count)
         for (index, model) in models.enumerated() {
-            guard DataManager.shared.model.session != nil else { break }
+            guard DataManager.shared.model.session != nil else {
+                failures.append((model.bundleID, "Please Login First".loc as Error))
+                break
+            }
             do {
                 try await model.delete()
                 remove(model)
