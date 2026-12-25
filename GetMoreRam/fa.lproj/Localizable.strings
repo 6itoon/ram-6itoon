@@ -18,15 +18,12 @@
 "Enter a full Anisette V3 server URL" = "آدرس کامل سرور Anisette V3 را وارد کنید";
 "That doesn't look like a server address." = "این آدرس سرور معتبر به نظر نمی‌رسد.";
 "Server changed" = "سرور عوض شد";
-"Recommended: lillq (Pool) or any Mac ADI server. Each kind of server keeps its own identity, so switching back and forth doesn't need a new 2FA code." = "پیشنهادی: lillq (Pool) یا هر سرور Mac ADI. هر نوع سرور هویت جداگانه‌ی خودش را نگه می‌دارد، پس رفت‌وبرگشت بین سرورها کد ۲ مرحله‌ای جدید نمی‌خواهد.";
-"Apple refuses sign-ins through Android ADI servers (-80046). Pick lillq or a Mac ADI server." = "اپل ورود از طریق سرورهای Android ADI را رد می‌کند (‎-80046). lillq یا یک سرور Mac ADI انتخاب کن.";
 "Test Servers" = "تست سرورها";
 "Test All" = "تست همه";
 "Testing…" = "در حال تست…";
 "Servers" = "سرورها";
 "Fastest recommended: %@" = "سریع‌ترین سرور پیشنهادی: %@";
 "Use This Server" = "استفاده از این سرور";
-"A server that answers isn't guaranteed to sign in; Apple currently accepts Mac ADI servers and lillq's pool." = "پاسخ دادن سرور به معنی ورود موفق نیست؛ اپل فعلاً سرورهای Mac ADI و Pool لیلک (lillq) را قبول می‌کند.";
 "Client Info" = "Client Info";
 "Automatic" = "خودکار";
 "Client Info: Automatic" = "Client Info: خودکار";
@@ -93,8 +90,6 @@
 "Tap Refresh to load your App IDs." = "برای بارگذاری App IDها روی «تازه‌سازی» بزن.";
 "Sign in from Settings first." = "اول از تنظیمات وارد شو.";
 "If you use SideStore and are already signed in, you can also export your SideStore account from its settings and import it here." = "اگر از SideStore استفاده می‌کنی و قبلاً واردش شده‌ای، می‌توانی اکانت SideStore را از تنظیمات خودش export کنی و اینجا import کنی.";
-"Apple refuses this anisette server's kind (Android ADI). Pick a Mac ADI server or lillq in Settings › Anisette, then sign in again." = "اپل این نوع سرور Anisette (Android ADI) را رد می‌کند. از تنظیمات › Anisette یک سرور Mac ADI یا lillq انتخاب کن و دوباره وارد شو.";
-"Apple turned this client away. Choose lillq or a Mac ADI server, leave Client Info on Automatic, and try again in a few minutes." = "اپل این کلاینت را رد کرد. lillq یا یک سرور Mac ADI انتخاب کن، Client Info را روی خودکار بگذار و چند دقیقه بعد دوباره امتحان کن.";
 "Apple wants a newer Mac. Leave Client Info on Automatic (it reports macOS 26.6) and try again." = "اپل مک جدیدتری می‌خواهد. Client Info را روی خودکار بگذار (macOS 26.6 گزارش می‌کند) و دوباره امتحان کن.";
 "The anisette identity doesn't fit this server. Use Troubleshooting › Reset Anisette Identity, then sign in again." = "هویت Anisette با این سرور جور نیست. از عیب‌یابی › ریست هویت Anisette استفاده کن و دوباره وارد شو.";
 "The Apple ID or password is wrong." = "اپل آیدی یا رمز عبور اشتباه است.";
@@ -193,3 +188,9 @@
 "The verification code is wrong or has expired. Sign in again to get a new one." = "کد تأیید اشتباه است یا منقضی شده. دوباره وارد شو تا کد جدید بگیری.";
 "Apple has locked this Apple ID. Unlock it at iforgot.apple.com, then sign in again." = "اپل این اپل آیدی را قفل کرده. از iforgot.apple.com بازش کن و دوباره وارد شو.";
 "Apple didn't accept this server's data. Try again, or choose another server in Settings › Anisette." = "اپل داده‌ی این سرور را قبول نکرد. دوباره امتحان کن یا از تنظیمات › Anisette سرور دیگری انتخاب کن.";
+"Apple refused every new device identity this time, which happens at random since December 2026. Try again in a few minutes, or choose another Mac ADI server." = "اپل این بار همه‌ی هویت‌های تازه را رد کرد؛ از دسامبر ۲۰۲۶ این اتفاق به‌صورت تصادفی می‌افتد. چند دقیقه بعد دوباره امتحان کن یا سرور Mac ADI دیگری انتخاب کن.";
+"Apple refuses this anisette server's kind (Android ADI). Pick a Mac ADI server in Settings › Anisette, then sign in again." = "اپل این نوع سرور Anisette (Android ADI) را رد می‌کند. از تنظیمات › Anisette یک سرور Mac ADI انتخاب کن و دوباره وارد شو.";
+"Apple turned this client away. Choose a Mac ADI server, leave Client Info on Automatic, and try again in a few minutes." = "اپل این کلاینت را رد کرد. یک سرور Mac ADI انتخاب کن، Client Info را روی خودکار بگذار و چند دقیقه بعد دوباره امتحان کن.";
+"Apple refuses sign-ins through Android ADI servers (-80046). Pick a Mac ADI server." = "اپل ورود از طریق سرورهای Android ADI را رد می‌کند (‎-80046). یک سرور Mac ADI انتخاب کن.";
+"Recommended: any Mac ADI server. If yours doesn't answer, sign-in tries the next one by itself. Each kind of server keeps its own identity." = "پیشنهادی: هر سرور Mac ADI. اگر سرورت جواب ندهد، ورود خودش سرور بعدی را امتحان می‌کند. هر نوع سرور هویت جداگانه‌ی خودش را دارد.";
+"A server that answers isn't guaranteed to sign in; Apple currently accepts Mac ADI servers." = "پاسخ دادن سرور به معنی ورود موفق نیست؛ اپل فعلاً سرورهای Mac ADI را قبول می‌کند.";

@@ -21,6 +21,9 @@ import StosSign_Common
 enum ADILibrary: String, Codable {
     /// macOS's ADI library. Works for sign-in (Dec 2026).
     case mac
+    /// macOS's as well, on jkcoxson's servers. Since December 2026 they and
+    /// the other Mac servers no longer take each other's identities (-45061).
+    case newerMac
     /// Windows's ADI library (iTunes / iCloud for Windows).
     case windows
     /// lillq's pool: identities that work nowhere else.
@@ -33,7 +36,7 @@ enum ADILibrary: String, Codable {
 
     var label: String {
         switch self {
-        case .mac: return "Mac ADI"
+        case .mac, .newerMac: return "Mac ADI"
         case .windows: return "Windows ADI"
         case .pool: return "Pool"
         case .android: return "Android ADI"
@@ -43,7 +46,7 @@ enum ADILibrary: String, Codable {
 
     var tint: Color {
         switch self {
-        case .mac: return .green
+        case .mac, .newerMac: return .green
         case .pool: return Theme.accent2
         case .windows: return .teal
         case .android: return .orange
@@ -52,7 +55,9 @@ enum ADILibrary: String, Codable {
     }
 
     /// Whether Apple currently lets a full sign-in through a server like this.
-    var isRecommended: Bool { self == .mac || self == .pool }
+    var isRecommended: Bool { isMac || self == .pool }
+
+    var isMac: Bool { self == .mac || self == .newerMac }
 }
 
 struct AnisetteServerOption: Identifiable, Hashable {
@@ -72,25 +77,27 @@ struct AnisetteServerOption: Identifiable, Hashable {
 
     static let customOption = AnisetteServerOption(name: "Custom…", url: "", library: .unknown, isCustom: true)
 
-    /// The first sign-in starts here: a pool that checks hourly which clients
-    /// Apple lets through.
-    static let defaultURL = "https://anisette.lillq.me"
+    /// The first sign-in starts here. iLoader's is what SideInstaller and
+    /// isideload default to since lillq's pool went offline.
+    static let defaultURL = "https://ani.iloader.app"
+    static let formerDefaultURL = "https://anisette.lillq.me"
 }
 
-/// Servers known to work in December 2026, best first. jkcoxson's and
-/// StikStore's former "Windows ADI" servers moved to the macOS library around
-/// 2026-10-22, so they're labelled for what they run now.
+/// Checked against SideInstaller's list of 2026-12-24, best first. lillq's
+/// pool, the default from 1.1 to 1.3.2, is offline with no date for its return
+/// and stays last in case it comes back.
 let presetAnisetteServers: [AnisetteServerOption] = [
-    .init(name: "lillq (Pool)", url: "https://anisette.lillq.me", library: .pool),
-    .init(name: "SideStore (New)", url: "https://new.ani.sidestore.io", library: .mac),
-    .init(name: "jkcoxson", url: "https://mac-ani.jkcoxson.com", library: .mac),
-    .init(name: "jkcoxson 2", url: "https://ani.jkcoxson.com", library: .mac),
     .init(name: "iLoader", url: "https://ani.iloader.app", library: .mac),
+    .init(name: "SideStore (New)", url: "https://new.ani.sidestore.io", library: .mac),
     .init(name: "StikStore", url: "https://ani3.stikstore.app", library: .mac),
     .init(name: "StikStore 2", url: "https://ani2.stikstore.app", library: .mac),
+    .init(name: "iLoader 2", url: "https://ani2.iloader.app", library: .mac),
+    .init(name: "jkcoxson", url: "https://mac-ani.jkcoxson.com", library: .newerMac),
+    .init(name: "jkcoxson 2", url: "https://ani.jkcoxson.com", library: .newerMac),
     .init(name: "SideStore (Windows ADI)", url: "https://win.ani.sidestore.io", library: .windows),
     .init(name: "SideStore (legacy)", url: "https://ani.sidestore.io", library: .android),
     .init(name: "nythepegasus (legacy)", url: "https://ani.npeg.us", library: .android),
+    .init(name: "lillq", url: "https://anisette.lillq.me", library: .pool),
     .customOption,
 ]
 
@@ -115,6 +122,7 @@ enum AnisetteServers {
     static func identityGroup(of url: String) -> String {
         switch library(of: url) {
         case .mac: return "mac"
+        case .newerMac: return "newer-mac"
         case .windows: return "windows"
         case .pool: return "pool"
         case .android: return "android"
@@ -193,6 +201,17 @@ class SharedModel: ObservableObject {
             anisetteServerURL = AnisetteServerOption.defaultURL
         }
         UserDefaults.standard.set(true, forKey: "MigratedAnisette2026_12")
+        // lillq's pool, the default until 1.3.2, went offline. Where it was
+        // never picked by hand nothing is stored, but the identity in use is
+        // still one made for it.
+        if !UserDefaults.standard.bool(forKey: "MigratedLillq2026_12") {
+            let stored = UserDefaults.standard.string(forKey: "AnisetteServer")
+            if stored == nil || AnisetteServers.library(of: stored ?? "") == .pool {
+                AnisetteDataHelper.shared.switchIdentity(from: AnisetteServerOption.formerDefaultURL, to: AnisetteServerOption.defaultURL)
+                anisetteServerURL = AnisetteServerOption.defaultURL
+            }
+            UserDefaults.standard.set(true, forKey: "MigratedLillq2026_12")
+        }
         // Up to 1.2 the marks were kept by bundle ID and went stale when an
         // App ID expired and was made again.
         UserDefaults.standard.removeObject(forKey: "EnabledBundleIDs")
@@ -363,14 +382,17 @@ extension Error {
 enum ErrorHints {
     static func hint(for text: String) -> String? {
         let t = text.lowercased()
+        if t.contains("-29004") {
+            return "Apple refused every new device identity this time, which happens at random since December 2026. Try again in a few minutes, or choose another Mac ADI server.".loc
+        }
         if t.contains("-80046") {
-            return "Apple refuses this anisette server's kind (Android ADI). Pick a Mac ADI server or lillq in Settings › Anisette, then sign in again.".loc
+            return "Apple refuses this anisette server's kind (Android ADI). Pick a Mac ADI server in Settings › Anisette, then sign in again.".loc
         }
         if t.contains("session has expired") || t.contains("(1100)") {
             return "Your Apple session has expired. Sign out in Settings and sign in again.".loc
         }
         if t.range(of: #"\b503\b"#, options: .regularExpression) != nil || t.contains("-80045") || t.contains("service temporarily unavailable") {
-            return "Apple turned this client away. Choose lillq or a Mac ADI server, leave Client Info on Automatic, and try again in a few minutes.".loc
+            return "Apple turned this client away. Choose a Mac ADI server, leave Client Info on Automatic, and try again in a few minutes.".loc
         }
         if t.contains("-23782") || t.contains("10.13 or later") {
             return "Apple wants a newer Mac. Leave Client Info on Automatic (it reports macOS 26.6) and try again.".loc

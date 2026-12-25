@@ -63,7 +63,7 @@ final class AnisetteDataHelper
     /// Picks the client info to tell Apple, given what the server advertises.
     static func clientInfoToUse(advertised: String, userAgent: String, library: ADILibrary) -> (clientInfo: String, userAgent: String) {
         let client = advertised.trimmingCharacters(in: .whitespacesAndNewlines)
-        if client.isEmpty, library == .mac || library == .pool {
+        if client.isEmpty, library.isMac || library == .pool {
             // The server didn't say; its library is known, so don't pose as a PC.
             return (currentMacClientInfo, currentMacUserAgent)
         }
@@ -133,6 +133,19 @@ final class AnisetteDataHelper
         Keychain.shared.adiPb = saved.adiPb
     }
 
+    /// Hash of an identity → the client info it was provisioned as.
+    private static var provisionedAs: [String: String] {
+        get { UserDefaults.standard.dictionary(forKey: "IdentityClients") as? [String: String] ?? [:] }
+        set { UserDefaults.standard.set(newValue, forKey: "IdentityClients") }
+    }
+
+    private static func key(of adiPb: String) -> String {
+        Data(adiPb.utf8).sha256().hexEncodedString()
+    }
+
+    /// Writes to the log and, during a sign-in, to the sign-in sheet.
+    func log(_ text: String) { printOut(text) }
+
     // MARK: - Entry point
 
     private let lock = NSLock()
@@ -142,12 +155,15 @@ final class AnisetteDataHelper
 
     /// Overlapping callers share one request: two provisionings at once would
     /// overwrite each other's identity.
-    func getAnisetteData() async throws -> AnisetteData
+    ///
+    /// With `forSignIn`, an identity known to be made as another client is
+    /// replaced first: Apple answers a sign-in with one -22410.
+    func getAnisetteData(forSignIn: Bool = false) async throws -> AnisetteData
     {
-        try await sharedRequest().value
+        try await sharedRequest(forSignIn: forSignIn).value
     }
 
-    private func sharedRequest() -> Task<AnisetteData, Error> {
+    private func sharedRequest(forSignIn: Bool) -> Task<AnisetteData, Error> {
         lock.lock()
         defer { lock.unlock() }
         if let inFlight { return inFlight.task }
@@ -155,7 +171,7 @@ final class AnisetteDataHelper
         currentRequest = id
         let task = Task { () async throws -> AnisetteData in
             defer { self.finish(id) }
-            return try await self.loadAnisetteData(request: id)
+            return try await self.loadAnisetteData(request: id, forSignIn: forSignIn)
         }
         inFlight = (id, task)
         return task
@@ -187,13 +203,22 @@ final class AnisetteDataHelper
         }
     }
 
-    private func loadAnisetteData(request id: UUID) async throws -> AnisetteData
+    private func loadAnisetteData(request id: UUID, forSignIn: Bool) async throws -> AnisetteData
     {
         guard let url else {
             throw "No Anisette Server Found!".loc
         }
 
         self.printOut("Anisette URL: \(url.absoluteString)")
+
+        if forSignIn, let adiPb = Keychain.shared.adiPb, let madeAs = Self.provisionedAs[Self.key(of: adiPb)] {
+            try await fetchClientInfo(request: id)
+            if madeAs != clientInfo {
+                self.printOut("The identity was made as another client, making a new one")
+                try ensureCurrent(id)
+                Keychain.shared.adiPb = nil
+            }
+        }
 
         let ans : AnisetteData
         if let identifier = Keychain.shared.identifier,
@@ -363,7 +388,11 @@ final class AnisetteDataHelper
         let socket = session.webSocketTask(with: wsRequest)
         self.socket = socket
         socket.resume()
-        try await self.receiveProvisioningMessages(from: socket, request: id)
+        do {
+            try await self.receiveProvisioningMessages(from: socket, request: id)
+        } catch let error as URLError {
+            throw "Couldn't reach the anisette server (%@). Try another server.".localizeWithFormat(error.localizedDescription)
+        }
         guard let identifier = Keychain.shared.identifier, let adiPb = Keychain.shared.adiPb else {
             throw "Provisioning finished without an identity. Please try again.".loc
         }
@@ -432,6 +461,11 @@ final class AnisetteDataHelper
             }
             try ensureCurrent(id)
             Keychain.shared.adiPb = adiPb
+            // Only the latest few matter: one per kind of server.
+            var known = Self.provisionedAs
+            if known.count > 20 { known = [:] }
+            known[Self.key(of: adiPb)] = clientInfo
+            Self.provisionedAs = known
             return true
 
         default:
@@ -537,11 +571,12 @@ final class AnisetteDataHelper
 
         var advertised = ""
         var advertisedUA = ""
+        var status = 0
         do {
             let (data, response) = try await session.data(from: clientInfoURL)
-            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            status = (response as? HTTPURLResponse)?.statusCode ?? 0
             if (200..<300).contains(status),
-               let json = try JSONSerialization.jsonObject(with: data, options: []) as? [String: Any],
+               let json = try? JSONSerialization.jsonObject(with: data, options: []) as? [String: Any],
                let clientInfo = json["client_info"] as? String {
                 advertised = clientInfo
                 advertisedUA = json["user_agent"] as? String ?? ""
@@ -552,6 +587,12 @@ final class AnisetteDataHelper
         } catch {
             self.printOut("Failed to fetch client_info: \(error.localizedDescription)")
             throw "Couldn't reach the anisette server (%@). Try another server.".localizeWithFormat(error.localizedDescription)
+        }
+
+        // Without this page there's no V3 server there (or it's switched off),
+        // and provisioning would only fail with a less clear error.
+        guard (200..<300).contains(status) else {
+            throw "The anisette server answered HTTP %d. Try another server.".localizeWithFormat(status)
         }
 
         try ensureCurrent(id)
