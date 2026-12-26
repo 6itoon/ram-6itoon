@@ -22,6 +22,15 @@
       "screenshots": [],
       "versions": [
         {
+          "version": "1.4.3",
+          "buildVersion": "10",
+          "date": "2026-12-26T00:45:55Z",
+          "localizedDescription": "- New in 1.4.3: the app stays on the same server after the verification code, keeps identities Apple took before, and repeats a dropped first request; Persian sentences and digits are laid out right.\n- New in 1.4.2: the password field always opens a Latin keyboard; in our test of the Persian interface the password stayed empty.\n- New in 1.4.1: the server fallback tries reachable servers first; scrolled text no longer runs through the status bar.\n- Fixed: -20970 with the right password. Since 2026-12-25 Apple turns down a sign-in that doesn't name its app, without looking at the account. The app now says it's ram 6itoon.\n- Fixed: -29004. Apple refuses most new device identities at random; the app makes others, up to 20 on each of two servers. The first sign-in can take a few minutes.\n- Fixed: the default anisette server (lillq) is offline. The default is now iLoader, and anyone still on lillq is moved.\n- Fixed: invisible characters and Persian digits in the Apple ID; fresh anisette data after the verification code.\n- Fixed: -22410 (identity made as another client) and -45061 between jkcoxson's and the other Mac servers.\n- New: if the chosen server doesn't answer, sign-in tries the next recommended one.\n- Thanks to SideInstaller by FrizzleM, whose measurements made these fixes possible.\n- Requires iOS 17+.",
+          "downloadURL": "https://github.com/6itoon/ram-6itoon/releases/download/v1.4.3/ram-6itoon-v1.4.3.ipa",
+          "size": 11943271,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.4.1",
           "buildVersion": "8",
           "date": "2026-12-25T20:49:47Z",
@@ -76,11 +85,11 @@
           "minOSVersion": "17.0"
         }
       ],
-      "version": "1.4.1",
-      "versionDate": "2026-12-25T20:49:47Z",
-      "versionDescription": "- New in 1.4.1: the server fallback tries reachable servers first; scrolled text no longer runs through the status bar.\n- Fixed: -20970 with the right password. Since 2026-12-25 Apple turns down a sign-in that doesn't name its app, without looking at the account. The app now says it's ram 6itoon.\n- Fixed: -29004. Apple refuses most new device identities at random; the app makes others, up to 20 on each of two servers. The first sign-in can take a few minutes.\n- Fixed: the default anisette server (lillq) is offline. The default is now iLoader, and anyone still on lillq is moved.\n- Fixed: invisible characters and Persian digits in the Apple ID; fresh anisette data after the verification code.\n- Fixed: -22410 (identity made as another client) and -45061 between jkcoxson's and the other Mac servers.\n- New: if the chosen server doesn't answer, sign-in tries the next recommended one.\n- Thanks to SideInstaller by FrizzleM, whose measurements made these fixes possible.\n- Requires iOS 17+.",
-      "downloadURL": "https://github.com/6itoon/ram-6itoon/releases/download/v1.4.1/ram-6itoon-v1.4.1.ipa",
-      "size": 11942308,
+      "version": "1.4.3",
+      "versionDate": "2026-12-26T00:45:55Z",
+      "versionDescription": "- New in 1.4.3: the app stays on the same server after the verification code, keeps identities Apple took before, and repeats a dropped first request; Persian sentences and digits are laid out right.\n- New in 1.4.2: the password field always opens a Latin keyboard; in our test of the Persian interface the password stayed empty.\n- New in 1.4.1: the server fallback tries reachable servers first; scrolled text no longer runs through the status bar.\n- Fixed: -20970 with the right password. Since 2026-12-25 Apple turns down a sign-in that doesn't name its app, without looking at the account. The app now says it's ram 6itoon.\n- Fixed: -29004. Apple refuses most new device identities at random; the app makes others, up to 20 on each of two servers. The first sign-in can take a few minutes.\n- Fixed: the default anisette server (lillq) is offline. The default is now iLoader, and anyone still on lillq is moved.\n- Fixed: invisible characters and Persian digits in the Apple ID; fresh anisette data after the verification code.\n- Fixed: -22410 (identity made as another client) and -45061 between jkcoxson's and the other Mac servers.\n- New: if the chosen server doesn't answer, sign-in tries the next recommended one.\n- Thanks to SideInstaller by FrizzleM, whose measurements made these fixes possible.\n- Requires iOS 17+.",
+      "downloadURL": "https://github.com/6itoon/ram-6itoon/releases/download/v1.4.3/ram-6itoon-v1.4.3.ipa",
+      "size": 11943271,
       "appPermissions": {
         "entitlements": [],
         "privacy": {}
