@@ -1,0 +1,14 @@
+name: Release build check
+on: {push: {branches: [test/release-build]}}
+permissions: {contents: read}
+jobs:
+  build:
+    strategy: {fail-fast: false, matrix: {os: [macos-26, macos-26-intel]}}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo xcode-select -s /Applications/Xcode_26.4.app
+          ( while sleep 60; do echo "--- $(date +%T) load $(sysctl -n vm.loadavg)"; ps -Ao %cpu,etime,args -r | head -5 | cut -c1-230; done ) &
+          xcodebuild build -project GetMoreRam.xcodeproj -scheme GetMoreRam -sdk iphoneos -arch arm64 -configuration Release CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY="" -showBuildTimingSummary | grep -E "error:|BUILD|seconds|Resolve|Fetching" ; kill %1
