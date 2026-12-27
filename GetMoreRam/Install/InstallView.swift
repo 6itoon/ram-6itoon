@@ -500,7 +500,7 @@ struct SourcesView: View {
 
     private func status(of link: String) -> String {
         switch sources.states[link] {
-        case .loaded(let source): return "%d apps".localizeWithFormat(source.apps.count)
+        case .loaded(let source): return "Apps: %d".localizeWithFormat(source.apps.count)
         case .failed(let message): return message
         case .loading, nil: return "Loading…".loc
         }

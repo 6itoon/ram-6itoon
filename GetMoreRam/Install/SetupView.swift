@@ -59,7 +59,8 @@ struct SetupView: View {
         .onChange(of: center.notice) { _, notice in
             // Shown here while this page covers the one that usually does.
             guard let notice else { return }
-            message = notice
+            // Good news shows by itself, as the green card.
+            message = center.noticeIsGood ? nil : notice
             center.notice = nil
         }
     }
@@ -211,7 +212,9 @@ struct SetupView: View {
             IconBadge(systemImage: value == nil ? "minus" : "checkmark", tint: value == nil ? .gray : .green)
             Text(title).font(.subheadline.weight(.semibold))
             Spacer(minLength: 8)
-            Text(value ?? "Off".loc).font(.caption.monospaced()).foregroundStyle(.secondary)
+            Text(value ?? "Off".loc)
+                .font(value == nil ? .caption : .caption.monospaced())
+                .foregroundStyle(.secondary)
         }
     }
 
@@ -309,6 +312,7 @@ private struct CertificateSetup: View {
                                 .font(.caption.weight(.bold))
                                 .buttonStyle(.bordered)
                                 .buttonBorderShape(.capsule)
+                                .tint(.red)
                                 .disabled(working)
                         }
                     }

@@ -204,7 +204,7 @@
 "%@ and everything saved in it will be deleted from this iPhone." = "‏%@ و همه‌ی اطلاعات داخلش از این آیفون پاک می‌شود.";
 "%@ couldn't be added." = "‏%@ اضافه نشد.";
 "%@ is on the home screen. If iOS says the developer isn't trusted, allow it in Settings › General › VPN & Device Management." = "‏%@ روی صفحه‌ی اصلی است. اگر iOS گفت توسعه‌دهنده قابل اعتماد نیست، از Settings › General › VPN & Device Management اجازه بده.";
-"%d apps" = "‏%d برنامه";
+"Apps: %d" = "برنامه‌ها: %d";
 "A VPN that never leaves the iPhone: it hands this app's connections back to the iPhone, so it takes them as a computer's. If you already have one for SideStore, just turn it on. Otherwise:" = "وی‌پی‌انی که از آیفون بیرون نمی‌رود: اتصال این اپ را به خود گوشی برمی‌گرداند تا آن را مثل اتصال یک کامپیوتر قبول کند. اگر برای SideStore از قبل یکی داری، فقط روشنش کن. وگرنه:";
 "A key for the certificate couldn't be made." = "کلید گواهی ساخته نشد.";
 "A pairing file is missing" = "فایل pairing نداری";
