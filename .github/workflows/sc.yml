@@ -23,4 +23,12 @@ jobs:
           prep() { rm -rf $1; ditto -x -k /tmp/assets/www/Test.ipa $1; rm -rf $1/Payload/*.app/PlugIns $1/Payload/*.app/Watch $1/Payload/*.app/_CodeSignature; A=$1/Payload/GetMoreRam.app; plutil -replace CFBundleIdentifier -string $T $A/Info.plist; plutil -convert xml1 $A/Info.plist; }
           v() { echo "--- verify $1"; codesign --verify --strict --verbose=4 $1 2>&1 | tail -6; codesign -d -vvv $1 2>&1 | grep -E "Authority|Team|Hash|Signature|flags|Ident"; codesign -d --entitlements - --xml $1 2>&1 | head -c 700; echo; python3 ../sc/csv.py $1/GetMoreRam /tmp/assets/ca.pem $1 2>&1 | grep -v "special\|0000 -\|value\|critical" | head -40; }
           echo "=== ours"; prep o; ./t sign $A /tmp/assets/$T.mobileprovision; v $A
-          echo "=== apple codesign, same certificate"; prep a; codesign -f -s "iPhone Developer: Mock" --keychain k.keychain --entitlements /tmp/assets/ent.plist $A; v $A
+          echo "=== ours with an extension"; rm -rf e; ditto -x -k /tmp/assets/www/Test.ipa e; rm -rf e/Payload/*.app/Watch; A=e/Payload/GetMoreRam.app; plutil -replace CFBundleIdentifier -string $T $A/Info.plist; plutil -convert xml1 $A/Info.plist; plutil -replace CFBundleIdentifier -string $T.widget $A/PlugIns/W.appex/Info.plist
+          ./t sign $A /tmp/assets/$T.mobileprovision /tmp/assets/$T.widget.mobileprovision; codesign --verify --deep --strict --verbose=4 $A 2>&1 | tail -6
+          codesign -d --entitlements - --xml $A/PlugIns/W.appex 2>&1 | head -c 900; echo
+          python3 -c "
+          import sys,struct
+          f=open('o/Payload/GetMoreRam.app/GetMoreRam','rb').read(); i=f.rindex(bytes.fromhex('fade7172')); l=struct.unpack('>I',f[i+4:i+8])[0]; print('OURS DER',f[i:i+l].hex())"
+          echo "=== apple codesign, same certificate"; security cms -D -i /tmp/assets/$T.mobileprovision > /tmp/pp.plist; plutil -extract Entitlements xml1 -o /tmp/full.plist /tmp/pp.plist; prep a; codesign -f -s "iPhone Developer: Mock" --keychain k.keychain --entitlements /tmp/full.plist $A; v $A; python3 -c "
+          import struct
+          f=open('a/Payload/GetMoreRam.app/GetMoreRam','rb').read(); i=f.rindex(bytes.fromhex('fade7172')); l=struct.unpack('>I',f[i+4:i+8])[0]; print('APPLE DER',f[i:i+l].hex())"
