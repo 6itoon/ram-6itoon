@@ -30,6 +30,7 @@ You sign in with the same Apple ID used to sideload the target app, refresh App 
 
 | Feature | Description |
 |--------|-------------|
+| **Install apps (beta)** | Signs and installs an .ipa file, a link or an app from an AltStore source right on the iPhone, with more RAM from the start |
 | **No Xcode** | Works entirely on-device |
 | **Sign-in that works (Dec 2026)** | Automatic client info: reports a Mac on macOS 26.6 spelled “Mac OS X” — fixes HTTP 503, -80045, -80046 and -23782 |
 | **Up-to-date Anisette list** | iLoader by default + Mac ADI servers (SideStore New, StikStore, jkcoxson), each tagged with its ADI library; sign-in moves on by itself if one doesn't answer |
@@ -68,6 +69,24 @@ Or build from source — GitHub Actions produces a fakesigned IPA on every push 
 4. Tap **Add Increased Memory Limit**
 5. Reinstall that app from SideStore / AltStore
 6. Done — check that Increased Memory Limit is enabled
+
+---
+
+## Installing apps (beta)
+
+The **Install** tab signs and installs apps on the iPhone itself, modelled on [SideInstaller by FrizzleM](https://github.com/FrizzleM/SideInstaller).
+
+1. **Settings** → sign in
+2. **Install** → **Pairing file** → *Get It from SideStore* (a SideStore version from September 2026 or later), or import a pairing file made on a computer
+3. **Install** → **Connection** → *Test the Connection*
+   - a pairing file made by a computer connects directly on Wi-Fi
+   - one the iPhone made itself (iOS 27) needs the loopback VPN SideStore uses; the page has a file for WireGuard
+4. Pick an `.ipa`, paste a link, or take an app from a source, and tap **Install**
+
+If Apple says you already have a certificate, use *Get It from SideStore* on the certificate page. The app never revokes one unless you confirm it.
+A free Apple ID allows three apps at a time, ten App IDs a week and seven days per app; **Refresh** renews them.
+
+Links other apps can open: `ram6itoon://install?url=<percent-encoded https link to an .ipa>`.
 
 ---
 
@@ -112,6 +131,10 @@ Android ADI servers (`ani.sidestore.io`, …) no longer work for sign-in: Apple 
 ---
 
 ## Changelog
+
+### 1.5
+- **New:** Install tab (beta): sign and install apps on the iPhone, from a file, a link or an AltStore source, with the memory capabilities added on the way
+- **New:** uses SideStore's pairing file and certificate; refresh and remove installed apps
 
 ### 1.4.3
 - **Fixed:** sign-in stays on the same server after the verification code and keeps identities Apple took before
@@ -167,7 +190,7 @@ Android ADI servers (`ani.sidestore.io`, …) no longer work for sign-in: Apple 
 ```bash
 git clone https://github.com/6itoon/ram-6itoon.git
 cd ram-6itoon
-git submodule update --init --recursive
+InstallKit/build-engine.sh   # once; needs Rust (https://rustup.rs)
 open GetMoreRam.xcodeproj
 ```
 
@@ -188,7 +211,10 @@ Or push to `main` / run the **Xcode - Build** workflow — IPA appears under Act
 - [hugeBlack](https://github.com/hugeBlack/GetMoreRam) — original GetMoreRam  
 - [SideStore](https://github.com/SideStore) — Anisette approach  
 - [nab138 / iloader](https://github.com/nab138/iloader) — Windows Anisette server approach for -80045 / 503  
-- [FrizzleM / SideInstaller](https://github.com/FrizzleM/SideInstaller) — UI inspiration  
+- [FrizzleM / SideInstaller](https://github.com/FrizzleM/SideInstaller) — UI inspiration, and the model for the Install tab  
+- [jkcoxson / idevice](https://github.com/jkcoxson/idevice) (MIT) — talking to the iPhone  
+- [zhlynn / zsign](https://github.com/zhlynn/zsign) (MIT) — signing  
+- [Cloudflare / boringtun](https://github.com/cloudflare/boringtun) (BSD) — the loopback tunnel  
 - **6itoon** — this fork (ram 6itoon)
 
 ---

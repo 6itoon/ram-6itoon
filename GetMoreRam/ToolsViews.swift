@@ -201,6 +201,29 @@ struct ServerTesterView: View {
     }
 }
 
+// MARK: - Licenses
+
+/// The licence texts of the libraries inside the app.
+struct LicensesView: View {
+    private let text = Bundle.main.url(forResource: "Licenses", withExtension: "txt")
+        .flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
+
+    var body: some View {
+        ScrollView {
+            Text(verbatim: text)
+                .font(.caption.monospaced())
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(20)
+        }
+        .environment(\.layoutDirection, .leftToRight)
+        .background(AppBackground())
+        .navigationTitle("Licenses".loc)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
+    }
+}
+
 // MARK: - Logs
 
 struct LogsView: View {

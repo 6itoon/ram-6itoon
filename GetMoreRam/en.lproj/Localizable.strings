@@ -357,3 +357,7 @@
 "Your team has no certificate. This app makes one when it installs something." = "Your team has no certificate. This app makes one when it installs something.";
 "iOS couldn't install the app" = "iOS couldn't install the app";
 "iOS didn't accept the signature" = "iOS didn't accept the signature";
+"SideStore is holding the loopback VPN" = "SideStore is holding the loopback VPN";
+"Both apps answer the same tunnel. Close SideStore in the app switcher, then try again." = "Both apps answer the same tunnel. Close SideStore in the app switcher, then try again.";
+"Licenses" = "Licenses";
+"By FrizzleM: the design, and the model for installing apps" = "By FrizzleM: the design, and the model for installing apps";

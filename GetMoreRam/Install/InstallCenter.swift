@@ -46,6 +46,9 @@ final class InstallCenter: ObservableObject {
     private var awaitingPairing = Date.distantPast
     private var awaitingCertificate = Date.distantPast
     private var watcher: AnyCancellable?
+    /// SideStore answers the same WireGuard tunnel, and while it's in the
+    /// background it can still hold the port.
+    private var loopbackBlocked = false
 
     private init() {
         if let file = Keychain.shared.installData(for: "pairing") {
@@ -237,17 +240,21 @@ final class InstallCenter: ObservableObject {
 
     func updateLoopback() {
         guard pairing.contains(.remote) else {
+            loopbackBlocked = false
             Loopback.stop()
             return
         }
         do {
             try Loopback.start()
+            loopbackBlocked = false
         } catch {
-            LogStore.shared.append("Loopback: \(error.localizedDescription)")
+            if !loopbackBlocked { LogStore.shared.append("Loopback: \(error.localizedDescription)") }
+            loopbackBlocked = true
         }
     }
 
     func refreshNetwork() {
+        if loopbackBlocked { updateLoopback() }
         let state = NetworkState.current()
         if state != network { network = state }
     }
@@ -265,6 +272,11 @@ final class InstallCenter: ObservableObject {
             LogStore.shared.append("Connected to this iPhone (\(link.info.route))")
             return link
         } catch let error as EngineError {
+            if loopbackBlocked && error.code == "no_route" {
+                throw InstallProblem(title: "SideStore is holding the loopback VPN".loc,
+                                     advice: "Both apps answer the same tunnel. Close SideStore in the app switcher, then try again.".loc,
+                                     detail: error.message)
+            }
             throw InstallProblem(connecting: error)
         }
     }
