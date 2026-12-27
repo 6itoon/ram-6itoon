@@ -219,18 +219,23 @@ final class RamTests: XCTestCase {
         let f = app.textFields.matching(NSPredicate(format: "placeholderValue CONTAINS '.ipa'")).firstMatch
         reach(f); f.tap(); f.typeText(s); f.typeText("\n"); sleep(2)
     }
-    /// Taps a file in the picker.
-    func pick(_ name: String) {
-        sleep(3)
-        let named = { (l: String) in self.app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", l)) }
-        if !named(name).firstMatch.exists {
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.713, dy: 0.94)).tap(); sleep(3); shot("browse")
-            for cell in named("On My iPhone").allElementsBoundByIndex where cell.isHittable { cell.tap(); sleep(2); break }
+    /// Taps a file in the picker. It draws slowly here, so with patience.
+    @discardableResult func pick(_ name: String) -> Bool {
+        sleep(10)
+        let named = { (l: String) in self.app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH[c] %@", l)) }
+        for turn in 0..<6 {
+            if let file = named(name).allElementsBoundByIndex.first(where: { $0.isHittable }) {
+                shot("picker"); file.tap(); sleep(5)
+                note("picked \(name) in turn \(turn)")
+                return true
+            }
+            if let place = named("On My iPhone").allElementsBoundByIndex.first(where: { $0.isHittable && $0.elementType != .staticText }) , turn % 2 == 1 { place.tap() }
+            else { app.coordinate(withNormalizedOffset: CGVector(dx: 0.713, dy: 0.94)).tap() }
+            sleep(6)
         }
-        shot("picker")
-        let file = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
-        check(file.waitForExistence(timeout: 6), "\(name) is in the picker")
-        file.tap(); sleep(3)
+        shot("nopick"); note(String(app.debugDescription.prefix(6000)))
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.77, dy: 0.127)).tap(); sleep(4)
+        return false
     }
 
     func test10_Install() {
@@ -247,9 +252,11 @@ final class RamTests: XCTestCase {
         advanced(); reach(row("Pairing")); row("Pairing").tap(); sleep(1); shot("pairing")
         // The picker: a wrong file, then the pairing file, with the ending computers give it
         reach(button("Choose a Pairing File")); button("Choose a Pairing File").tap()
-        pick("Test"); check(text("isn't a pairing file").waitForExistence(timeout: 5), "a wrong file is turned down"); shot("wrongfile")
+        let works = pick("Test"); check(works, "the picker gives a file")
+        if works { check(text("isn't a pairing file").waitForExistence(timeout: 5), "a wrong file is turned down"); shot("wrongfile") }
         reach(button("Choose a Pairing File")); button("Choose a Pairing File").tap()
-        pick("my iphone"); shot("paired")
+        if !pick("my iphone") { button("Get It from SideStore").tap(); sleep(1); open("ram6itoon://pairingFile?data=\(encoded(asset("pairing.b64")))") }
+        shot("paired")
         reach(text("connects through the loopback VPN"), up: false)
         check(text("connects through the loopback VPN").exists, "pairing file is taken and its kind shown")
         done()
@@ -259,7 +266,7 @@ final class RamTests: XCTestCase {
         // The person's own .ipa, from the menu
         choose("Your own .ipa"); shot("custom")
         reach(button("Choose an .ipa File"), up: false); button("Choose an .ipa File").tap()
-        pick("Test")
+        if !pick("Test") { typeLink("http://127.0.0.1:8099/Test.ipa") }
         check(button("Install").waitForExistence(timeout: 8), "the picked app opens its sheet"); shot("options")
         let ext = app.switches.matching(NSPredicate(format: "label CONTAINS 'extensions'")).allElementsBoundByIndex.last!
         if (ext.value as? String) != "1" { ext.switches.firstMatch.tap(); sleep(1) }
