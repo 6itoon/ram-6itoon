@@ -134,7 +134,7 @@ struct InstallView: View {
                                 .foregroundStyle(.white)
                             Text(chosen?.detail ?? "From Files, or a link under Advanced".loc)
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Color.white.opacity(0.6))
                                 .multilineTextAlignment(.leading)
                         }
                         Spacer(minLength: 8)
