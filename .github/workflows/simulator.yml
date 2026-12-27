@@ -47,7 +47,7 @@ jobs:
           (n=0; while [ $n -lt 8 ]; do if [ -f /tmp/shots/hang.flag ]; then rm -f /tmp/shots/hang.flag; n=$((n+1)); P=$(pgrep -x GetMoreRam | head -1); [ -n "$P" ] && (ps -Ao pcpu,comm -r | head -8 > /tmp/hang-$n.txt); fi; sleep 1; done) &
           # The first picker after a boot takes minutes here; let Files take them.
           xcrun simctl launch booted com.apple.DocumentsApp || true; sleep 5; xcrun simctl terminate booted com.apple.DocumentsApp || true
-          xcodebuild test -project uitest/RamUITests.xcodeproj -scheme UITests -only-testing:UITests/RamTests/test10_Install -only-testing:UITests/RamTests/test14_Idle -destination 'platform=iOS Simulator,name=iPhone 17' ARCHS=x86_64 2>&1 | grep -aE "^(PASS|FAIL|NOTE)|error:|Test Case|crash|Executed" || true
+          xcodebuild test -project uitest/RamUITests.xcodeproj -scheme UITests -only-testing:UITests/RamTests/test15_SideStore -destination 'platform=iOS Simulator,name=iPhone 17' ARCHS=x86_64 2>&1 | grep -aE "^(PASS|FAIL|NOTE)|error:|Test Case|crash|Executed" || true
       - name: What Apple's codesign says about the signed app
         if: always()
         run: |

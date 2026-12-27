@@ -335,4 +335,19 @@ final class RamTests: XCTestCase {
         advanced(); reach(row("Pairing")); row("Pairing").tap(); sleep(40)
         done(); tab(2); sleep(40)
     }
+
+    func test15_SideStore() {
+        launch()
+        login("Sign in", "Continue", "Verify", code: "123456")
+        check(text("Mock Free").waitForExistence(timeout: 20), "team picker"); text("Mock Free").tap(); sleep(2)
+        tab(1); advanced(); reach(row("Pairing")); row("Pairing").tap(); sleep(1)
+        button("Get It from SideStore").tap(); sleep(1); open("ram6itoon://pairingFile?data=\(encoded(asset("pairing.b64")))")
+        done()
+        reach(row("Certificate")); row("Certificate").tap(); sleep(2)
+        button("Get It from SideStore").tap(); sleep(1)
+        open("ram6itoon://certificate?data=\(encoded(asset("p12.b64")))&password=\(encoded("side pass"))")
+        check(text("This app has a certificate").waitForExistence(timeout: 20), "SideStore's certificate is taken"); done()
+        reach(row("Install SideStore"), up: false); row("Install SideStore").tap()
+        check(text("is on the home screen").waitForExistence(timeout: 600), "SideStore downloaded, signed and installed"); shot("sidestore")
+    }
 }
