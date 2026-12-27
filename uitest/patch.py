@@ -62,6 +62,18 @@ edit(g+'PortalAPI.swift',[
 edit(g+'Shared.swift',[('        guard let session, Date()','        if Mock.on { return }\n        guard let session, Date()')])
 edit(g+'LogStore.swift',[('        let entry = Entry(date: Date(), text: clean)','        Mock.log("LOG " + clean)\n        let entry = Entry(date: Date(), text: clean)')])
 edit(g+'GetMoreRamApp.swift',[('    init() {\n','''    init() {
+        Thread.detachNewThread {
+            var stuck = false
+            while true {
+                let s = DispatchSemaphore(value: 0); let t = Date()
+                DispatchQueue.main.async { s.signal() }
+                if s.wait(timeout: .now() + 4) == .timedOut {
+                    Mock.log("HANG starts"); FileManager.default.createFile(atPath: "/tmp/shots/hang.flag", contents: nil); stuck = true; s.wait()
+                }
+                if stuck { Mock.log("HANG over after \\(Int(Date().timeIntervalSince(t))) s"); stuck = false }
+                Thread.sleep(forTimeInterval: 1)
+            }
+        }
         if ProcessInfo.processInfo.environment["RESET"] == "1" {
             UserDefaults.standard.removePersistentDomain(forName: Bundle.main.bundleIdentifier!)
             Keychain.shared.removeAllIdentities()
