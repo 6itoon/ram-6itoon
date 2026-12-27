@@ -357,3 +357,7 @@
 "Your team has no certificate. This app makes one when it installs something." = "تیم تو گواهی ندارد. این اپ موقع نصب یکی می‌سازد.";
 "iOS couldn't install the app" = "‏iOS نتوانست برنامه را نصب کند";
 "iOS didn't accept the signature" = "‏iOS امضا را قبول نکرد";
+"SideStore is holding the loopback VPN" = "‏SideStore تونل لوپ‌بک را نگه داشته";
+"Both apps answer the same tunnel. Close SideStore in the app switcher, then try again." = "هر دو اپ به یک تونل جواب می‌دهند. SideStore را از فهرست برنامه‌های باز ببند و دوباره امتحان کن.";
+"Licenses" = "مجوزها";
+"By FrizzleM: the design, and the model for installing apps" = "ساخته‌ی FrizzleM؛ الگوی طراحی و بخش نصب";

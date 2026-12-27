@@ -522,12 +522,28 @@ struct SettingsView: View {
                         url: "https://github.com/hugeBlack/GetMoreRam")
                 LinkRow(systemImage: "paintbrush.fill",
                         title: "SideInstaller",
-                        detail: "Design by FrizzleM".loc,
+                        detail: "By FrizzleM: the design, and the model for installing apps".loc,
                         url: "https://github.com/FrizzleM/SideInstaller")
                 LinkRow(systemImage: "chevron.left.forwardslash.chevron.right",
                         title: "ram-6itoon",
                         detail: "Source code".loc,
                         url: "https://github.com/6itoon/ram-6itoon")
+                NavigationLink {
+                    LicensesView()
+                } label: {
+                    HStack(spacing: 12) {
+                        IconBadge(systemImage: "doc.text.fill")
+                        Text("Licenses".loc)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.primary)
+                        Spacer(minLength: 8)
+                        Image(systemName: "chevron.forward")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(.tertiary)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
             }
         }
     }
