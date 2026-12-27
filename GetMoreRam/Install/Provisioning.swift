@@ -12,18 +12,25 @@ import StosSign_API
 import StosSign_Common
 
 enum Provisioning {
-    /// The certificate to sign with: the saved one while Apple still lists
-    /// it, or else a new one. Never revokes anything.
+    /// The saved certificate, while Apple still lists it.
+    @MainActor
+    static func savedIdentity(team: Team, session: AppleAPISession) async throws -> SigningIdentity? {
+        let center = InstallCenter.shared
+        guard let saved = center.identity(for: team.identifier) else { return nil }
+        let listed = try await PortalAPI.certificates(team: team, session: session)
+        if saved.expires > Date(),
+           listed.contains(where: { SigningIdentity.normalized(serial: $0.serial) == saved.serial }) { return saved }
+        LogStore.shared.append("The saved certificate is no longer valid")
+        center.setIdentity(nil, for: team.identifier)
+        return nil
+    }
+
+    /// The certificate to sign with: the saved one, or else a new one. Never
+    /// revokes anything.
     @MainActor
     static func identity(team: Team, session: AppleAPISession) async throws -> SigningIdentity {
+        if let saved = try await savedIdentity(team: team, session: session) { return saved }
         let center = InstallCenter.shared
-        let listed = try await PortalAPI.certificates(team: team, session: session)
-        if let saved = center.identity(for: team.identifier) {
-            let known = listed.contains { SigningIdentity.normalized(serial: $0.serial) == saved.serial }
-            if known && saved.expires > Date() { return saved }
-            LogStore.shared.append("The saved certificate is no longer valid")
-            center.setIdentity(nil, for: team.identifier)
-        }
 
         LogStore.shared.append("Asking Apple for a certificate")
         guard let request = await Task.detached(operation: { SigningIdentity.newRequest() }).value else {
@@ -50,12 +57,14 @@ enum Provisioning {
 
     /// A profile that runs its full time. Apple hands out the existing one
     /// until it's deleted.
-    static func freshProfile(for appID: AppID, identity: SigningIdentity, team: Team,
+    static func freshProfile(for appID: AppID, identity: SigningIdentity, udid: String?, team: Team,
                              session: AppleAPISession) async throws -> PortalProfile {
         var profile = try await PortalAPI.profile(for: appID, team: team, session: session)
         let created = ProfileContents(profile.data)?.created ?? .distantPast
-        // One from before the certificate was made doesn't list it.
-        if Date().timeIntervalSince(created) > 600 || !lists(identity, in: profile), !profile.identifier.isEmpty {
+        // One from before the certificate was made, or the iPhone registered,
+        // doesn't list it.
+        if Date().timeIntervalSince(created) > 600 || !lists(identity, in: profile) || !lists(udid, in: profile),
+           !profile.identifier.isEmpty {
             do {
                 try await PortalAPI.deleteProfile(profile, team: team, session: session)
                 profile = try await PortalAPI.profile(for: appID, team: team, session: session)
@@ -70,6 +79,11 @@ enum Provisioning {
         }
         return PortalProfile(identifier: profile.identifier, data: profile.data,
                              expires: ProfileContents(profile.data)?.expires ?? profile.expires)
+    }
+
+    private static func lists(_ udid: String?, in profile: PortalProfile) -> Bool {
+        guard let udid, let devices = ProfileContents(profile.data)?.devices, !devices.isEmpty else { return true }
+        return devices.contains { $0.caseInsensitiveCompare(udid) == .orderedSame }
     }
 
     /// True as well when the profile can't be read, which isn't a reason to stop.
