@@ -168,43 +168,77 @@ extension SelfPairing: NetServiceDelegate {
 /// beside whatever else is playing. Used only while pairing or installing.
 @MainActor
 final class BackgroundPresence {
-    private var player: AVAudioPlayer?
+    private var isOn = false
     private var task: UIBackgroundTaskIdentifier = .invalid
-    private var interruption: NSObjectProtocol?
 
     func begin() {
-        guard player == nil else { return }
+        guard !isOn else { return }
+        isOn = true
         task = UIApplication.shared.beginBackgroundTask(withName: "ram 6itoon") { [weak self] in
-            Task { @MainActor in self?.endTask() }
+            MainActor.assumeIsolated { self?.endTask() }
         }
-        let session = AVAudioSession.sharedInstance()
-        try? session.setCategory(.playback, options: .mixWithOthers)
-        try? session.setActive(true)
-        player = try? AVAudioPlayer(data: Self.silence)
-        player?.numberOfLoops = -1
-        player?.volume = 0
-        player?.play()
-        interruption = NotificationCenter.default.addObserver(
-            forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] _ in
-            Task { @MainActor in
-                try? AVAudioSession.sharedInstance().setActive(true)
-                self?.player?.play()
-            }
-        }
+        Silence.shared.begin()
     }
 
     func end() {
-        if let interruption { NotificationCenter.default.removeObserver(interruption) }
-        interruption = nil
-        player?.stop()
-        player = nil
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        guard isOn else { return }
+        isOn = false
+        Silence.shared.end()
         endTask()
     }
 
     private func endTask() {
         if task != .invalid { UIApplication.shared.endBackgroundTask(task) }
         task = .invalid
+    }
+}
+
+/// The audio session answers when iOS's audio service does, which can take
+/// seconds, so nothing here runs on the main thread. There's one session for
+/// the whole app: it stays on until the last one who needs it is done.
+private final class Silence: @unchecked Sendable {
+    static let shared = Silence()
+
+    private let queue = DispatchQueue(label: "ram6itoon.silence", qos: .userInitiated)
+    // Only touched on the queue.
+    private var users = 0
+    private var player: AVAudioPlayer?
+
+    private init() {
+        NotificationCenter.default.addObserver(
+            forName: AVAudioSession.interruptionNotification, object: nil, queue: nil) { [weak self] _ in
+            guard let self else { return }
+            self.queue.async { if self.users > 0 { self.play() } }
+        }
+    }
+
+    func begin() {
+        queue.async {
+            self.users += 1
+            if self.users == 1 { self.play() }
+        }
+    }
+
+    func end() {
+        queue.async {
+            self.users -= 1
+            guard self.users == 0 else { return }
+            self.player?.stop()
+            self.player = nil
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        }
+    }
+
+    private func play() {
+        let session = AVAudioSession.sharedInstance()
+        try? session.setCategory(.playback, options: .mixWithOthers)
+        try? session.setActive(true)
+        if player == nil {
+            player = try? AVAudioPlayer(data: Self.silence)
+            player?.numberOfLoops = -1
+            player?.volume = 0
+        }
+        player?.play()
     }
 
     /// One second of nothing, as a WAV file.
