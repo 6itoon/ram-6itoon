@@ -22,6 +22,15 @@
       "screenshots": [],
       "versions": [
         {
+          "version": "1.5.1",
+          "buildVersion": "12",
+          "date": "2026-12-27T18:16:54Z",
+          "localizedDescription": "- Fixed: files in the picker couldn't be tapped (pairing file, .ipa and SideStore account).\n- New: install page with an app menu (SideStore, LiveContainer + SideStore, Madeira, AltStore or your own .ipa), Stable / Nightly, and one Install button.\n- New: on iOS 27 the iPhone pairs with the app from Settings; no pairing file or computer needed.\n- Fixed: answers from SideStore were lost when iOS had closed the app; the connection finds a moved port and waits for WireGuard; stale profiles are renewed; installs go on behind other apps.\n- Installing is still a beta: tested in the simulator with stand-ins for Apple's portal and the iPhone, and the signature checked with Apple's codesign. Pairing and installing on a real iPhone haven't been tried yet.\n- Requires iOS 17+.",
+          "downloadURL": "https://github.com/6itoon/ram-6itoon/releases/download/v1.5.1/ram-6itoon-v1.5.1.ipa",
+          "size": 16399931,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.5",
           "buildVersion": "11",
           "date": "2026-12-27T04:34:20Z",
@@ -94,11 +103,11 @@
           "minOSVersion": "17.0"
         }
       ],
-      "version": "1.5",
-      "versionDate": "2026-12-27T04:34:20Z",
-      "versionDescription": "- New: Install tab (beta). Sign and install apps right on the iPhone, modelled on SideInstaller: from an .ipa file, a link, or an AltStore source.\n- New: Increased Memory Limit and the other capabilities are added while installing.\n- New: takes SideStore's pairing file and certificate with one tap, so nothing gets revoked.\n- New: refresh and remove what you installed; connection test and a ready WireGuard file.\n- Needs a pairing file and Wi-Fi, plus the loopback VPN when the iPhone made the pairing file itself.\n- Beta: signatures were checked with Apple's codesign and every step ran in the simulator, but connecting and installing haven't been tried on a real iPhone yet. If it fails, send the technical details shown with the error.\n- Requires iOS 17+.",
-      "downloadURL": "https://github.com/6itoon/ram-6itoon/releases/download/v1.5/ram-6itoon-v1.5.ipa",
-      "size": 16154206,
+      "version": "1.5.1",
+      "versionDate": "2026-12-27T18:16:54Z",
+      "versionDescription": "- Fixed: files in the picker couldn't be tapped (pairing file, .ipa and SideStore account).\n- New: install page with an app menu (SideStore, LiveContainer + SideStore, Madeira, AltStore or your own .ipa), Stable / Nightly, and one Install button.\n- New: on iOS 27 the iPhone pairs with the app from Settings; no pairing file or computer needed.\n- Fixed: answers from SideStore were lost when iOS had closed the app; the connection finds a moved port and waits for WireGuard; stale profiles are renewed; installs go on behind other apps.\n- Installing is still a beta: tested in the simulator with stand-ins for Apple's portal and the iPhone, and the signature checked with Apple's codesign. Pairing and installing on a real iPhone haven't been tried yet.\n- Requires iOS 17+.",
+      "downloadURL": "https://github.com/6itoon/ram-6itoon/releases/download/v1.5.1/ram-6itoon-v1.5.1.ipa",
+      "size": 16399931,
       "appPermissions": {
         "entitlements": [],
         "privacy": {}
