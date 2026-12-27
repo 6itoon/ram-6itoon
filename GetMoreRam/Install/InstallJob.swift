@@ -167,9 +167,13 @@ final class InstallJob: ObservableObject, Identifiable {
     /// What was left out without stopping the install.
     @Published private(set) var warnings: [String] = []
 
-    // Options
-    @AppStorage("InstallAddMemory") var addsMemory = true
-    @AppStorage("InstallKeepExtensions") var keepsExtensions = false
+    // Options, remembered for the next app
+    @Published var addsMemory = UserDefaults.standard.object(forKey: "InstallAddMemory") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(addsMemory, forKey: "InstallAddMemory") }
+    }
+    @Published var keepsExtensions = UserDefaults.standard.bool(forKey: "InstallKeepExtensions") {
+        didSet { UserDefaults.standard.set(keepsExtensions, forKey: "InstallKeepExtensions") }
+    }
 
     private var task: Task<Void, Never>?
 
