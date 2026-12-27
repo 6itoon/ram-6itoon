@@ -8,6 +8,7 @@ use std::time::Duration;
 use idevice::afc::{AfcClient, opcode::AfcFopenMode};
 use idevice::core_device_proxy::CoreDeviceProxy;
 use idevice::heartbeat::HeartbeatClient;
+use idevice::house_arrest::HouseArrestClient;
 use idevice::installation_proxy::InstallationProxyClient;
 use idevice::misagent::MisagentClient;
 use idevice::pairing_file::PairingFile;
@@ -312,6 +313,22 @@ impl Device {
             .await
             .map_err(failed("profile"))?;
         client.install(profile).await.map_err(failed("profile"))
+    }
+
+    /// Writes a file into an app's Documents folder. The app has to share it,
+    /// as SideStore does.
+    pub async fn place(&mut self, bundle_id: &str, name: &str, data: &[u8]) -> Result<()> {
+        let client = HouseArrestClient::connect_rsd(&mut self.adapter, &mut self.services)
+            .await
+            .map_err(failed("place"))?;
+        let mut afc = client.vend_documents(bundle_id).await.map_err(failed("place"))?;
+        let mut file = afc
+            .open(format!("/Documents/{name}"), AfcFopenMode::WrOnly)
+            .await
+            .map_err(failed("place"))?;
+        let written = file.write_entire(data).await.map_err(failed("place"));
+        let closed = file.close().await.map_err(failed("place"));
+        written.and(closed)
     }
 
     /// The apps that aren't Apple's, as (bundle id, name, version).
