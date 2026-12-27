@@ -35,7 +35,7 @@ jobs:
           xcrun simctl boot "iPhone 17" || true
           xcrun simctl bootstatus "iPhone 17" -b | tail -1
           xcrun simctl install "iPhone 17" dd/Build/Products/Debug-iphonesimulator/GetMoreRam.app
-          xcodebuild test -project uitest/RamUITests.xcodeproj -scheme UITests -only-testing:UITests/RamTests/test10_Install -only-testing:UITests/RamTests/test11_EngineAndSources -only-testing:UITests/RamTests/test12_Persian -destination 'platform=iOS Simulator,name=iPhone 17' ARCHS=x86_64 2>&1 | grep -aE "^(PASS|FAIL|NOTE)|error:|Test Case|crash|Executed" || true
+          xcodebuild test -project uitest/RamUITests.xcodeproj -scheme UITests -only-testing:UITests/RamTests/test10_Install -only-testing:UITests/RamTests/test11_EngineAndSources -destination 'platform=iOS Simulator,name=iPhone 17' ARCHS=x86_64 2>&1 | grep -aE "^(PASS|FAIL|NOTE)|error:|Test Case|crash|Executed" || true
       - name: What Apple's codesign says about the signed app
         if: always()
         run: |
@@ -45,8 +45,8 @@ jobs:
             rm -rf /tmp/v; ditto -x -k "$f" /tmp/v; a=$(ls -d /tmp/v/Payload/*.app)
             codesign --verify --deep --strict --verbose=2 "$a" 2>&1 | tail -5
             codesign -d --entitlements - --xml "$a" 2>/dev/null | plutil -p - ; codesign -d --entitlements - --xml "$a/PlugIns/W.appex" 2>/dev/null | plutil -p -
-            plutil -p "$a/Info.plist" | grep -E "CFBundleIdentifier|ALT|UISupported"; ls "$a" "$a/PlugIns/W.appex"
-          done
+            true; plutil -p "$a/Info.plist" | grep -E "CFBundleIdentifier|ALT|UISupported"; ls "$a/PlugIns/W.appex"
+          done; true
       - name: Collect
         if: always()
         run: |

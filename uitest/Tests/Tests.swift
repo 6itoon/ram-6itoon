@@ -238,8 +238,12 @@ final class RamTests: XCTestCase {
         // The real one: certificate limit, then SideStore's certificate
         typeLink("http://127.0.0.1:8099/Test.ipa")
         sleep(2); for w in app.switches.allElementsBoundByIndex { note("switch \(w.label) = \(String(describing: w.value)) \(w.frame)") }
-        let ext = app.switches.matching(NSPredicate(format: "label CONTAINS 'extensions'")).firstMatch; ext.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap(); sleep(1); shot("extensions")
-        check((ext.value as? String) == "1", "extensions are kept")
+        let ext = app.switches.matching(NSPredicate(format: "label CONTAINS 'extensions'")).firstMatch
+        ext.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap(); sleep(1)
+        note("after a coordinate tap: \(String(describing: ext.value))")
+        if (ext.value as? String) != "1" { ext.switches.firstMatch.tap(); sleep(1); note("after a tap on the switch: \(String(describing: ext.value))") }
+        if (ext.value as? String) != "1" { app.switches.element(boundBy: 3).press(forDuration: 0.1); sleep(1); note("after a press: \(String(describing: ext.value))") }
+        shot("extensions"); check((ext.value as? String) == "1", "extensions are kept")
         app.buttons.matching(NSPredicate(format: "label == 'Install'")).allElementsBoundByIndex.last?.tap()
         check(text("already has a certificate").waitForExistence(timeout: 30), "certificate limit is explained"); shot("limit")
         button("Set Up the Certificate").tap(); sleep(1); shot("certificate")
