@@ -23,7 +23,7 @@ def profile(bundle, extra={}):
     plistlib.dump({"Name": bundle, "TeamIdentifier": [TEAM], "Entitlements": ent, "DeveloperCertificates": [open("leaf.der", "rb").read()], "UUID": "0", "CreationDate": now, "ExpirationDate": now + datetime.timedelta(days=7)}, open("p.plist", "wb"))
     run(ssl, "cms", "-sign", "-nodetach", "-binary", "-in", "p.plist", "-signer", "ca.pem", "-inkey", "ca.key", "-outform", "DER", "-out", f"{bundle}.mobileprovision")
 group = {"com.apple.security.application-groups": [f"group.test.{TEAM}"]}
-profile(ID, {**group, "com.apple.developer.kernel.increased-memory-limit": True}); profile(ID + ".widget", group)
+profile(f"com.SideStore.SideStore.{TEAM}", {"com.apple.security.application-groups": [f"group.com.SideStore.SideStore.{TEAM}"]}); profile(ID, {**group, "com.apple.developer.kernel.increased-memory-limit": True}); profile(ID + ".widget", group)
 # A real iPhone app, with an extension and app groups added.
 urllib.request.urlretrieve("https://github.com/6itoon/ram-6itoon/releases/download/v1.4.3/ram-6itoon-v1.4.3.ipa", "real.ipa")
 subprocess.run(["ditto", "-x", "-k", "real.ipa", "app"], check=True)
