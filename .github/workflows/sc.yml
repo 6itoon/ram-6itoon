@@ -1,0 +1,26 @@
+name: Sign check
+on: {push: {branches: [test/signcheck]}}
+jobs:
+  sc:
+    runs-on: macos-26-intel
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 sc/assets.py
+      - run: |
+          S=$PWD/InstallKit/Sources/CSigner; O=/usr/local/opt/openssl@3; ls -d $O || brew install openssl@3
+          mkdir -p b && cd b
+          for f in $S/zsign/minizip/*.c; do clang -O2 -w -I$S/zsign -I$S/zsign/common -c $f -o $(basename $f).o; done
+          clang++ -std=c++17 -O2 -w -I$S/include -I$S -I$S/zsign -I$S/zsign/common -I$O/include $S/CSigner.cpp $S/zsign/*.cpp $S/zsign/common/*.cpp ../sc/t.cpp *.o -L$O/lib -lcrypto -lz -o t
+          export PATH=$O/bin:$PATH; openssl version
+          cp /tmp/assets/id.p12 id.p12; export PW="side pass"
+          T=com.aigch.getMoreRam.AB12CD34EF
+          sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain /tmp/assets/ca.pem || true
+          security create-keychain -p x k.keychain; security unlock-keychain -p x k.keychain; security list-keychains -s k.keychain login.keychain
+          security import id.p12 -k k.keychain -P "side pass" -T /usr/bin/codesign -A || true
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k x k.keychain >/dev/null || true
+          security find-identity -v || true; security find-identity
+          prep() { rm -rf $1; ditto -x -k /tmp/assets/www/Test.ipa $1; rm -rf $1/Payload/*.app/PlugIns $1/Payload/*.app/Watch $1/Payload/*.app/_CodeSignature; A=$1/Payload/GetMoreRam.app; plutil -replace CFBundleIdentifier -string $T $A/Info.plist; plutil -convert xml1 $A/Info.plist; }
+          v() { echo "--- verify $1"; codesign --verify --strict --verbose=4 $1 2>&1 | tail -6; codesign -d -vvv $1 2>&1 | grep -E "Authority|Team|Hash|Signature|flags|Ident"; codesign -d --entitlements - --xml $1 2>&1 | head -c 700; echo; python3 ../sc/csv.py $1/GetMoreRam /tmp/assets/ca.pem $1 2>&1 | grep -v "special\|0000 -\|value\|critical" | head -40; }
+          echo "=== ours"; prep o; ./t sign $A /tmp/assets/$T.mobileprovision; v $A
+          echo "=== apple codesign, same certificate"; prep a; codesign -f -s "iPhone Developer: Mock" --keychain k.keychain --entitlements /tmp/assets/ent.plist $A; v $A
