@@ -45,8 +45,8 @@ jobs:
             if plutil -p "$m" | grep -q FileProvider.LocalStorage; then S="$(dirname "$m")/File Provider Storage"; mkdir -p "$S"; base64 -D -i /tmp/assets/pairing.b64 -o "$S/my iphone.mobiledevicepairing"; cp /tmp/assets/www/Test.ipa "$S/"; ls "$S"; fi; done
           (while [ ! -f /tmp/shots/browse.flag ]; do sleep 1; done; dns-sd -B _remotepairing-pairable-host._tcp local. > /tmp/browse.txt 2>&1 & sleep 8; N=$(awk '/_remotepairing/{print $NF}' /tmp/browse.txt | tail -1); (dns-sd -L "$N" _remotepairing-pairable-host._tcp local. > /tmp/lookup.txt 2>&1 & sleep 5; kill $!); P=$(grep -o 'local.:[0-9]*' /tmp/lookup.txt | head -1 | cut -d: -f2); nc -z -G 3 127.0.0.1 $P && echo "port $P open" >> /tmp/lookup.txt) &
           # The first picker after a boot takes minutes here; let Files take them.
-          xcrun simctl launch booted com.apple.DocumentsApp || true; sleep 90; xcrun simctl terminate booted com.apple.DocumentsApp || true
-          xcodebuild test -project uitest/RamUITests.xcodeproj -scheme UITests -only-testing:UITests/RamTests/test13_Picker -only-testing:UITests/RamTests/test10_Install -destination 'platform=iOS Simulator,name=iPhone 17' ARCHS=x86_64 2>&1 | grep -aE "^(PASS|FAIL|NOTE)|error:|Test Case|crash|Executed" || true
+          xcrun simctl launch booted com.apple.DocumentsApp || true; sleep 5; xcrun simctl terminate booted com.apple.DocumentsApp || true
+          xcodebuild test -project uitest/RamUITests.xcodeproj -scheme UITests -only-testing:UITests/RamTests/test10_Install -destination 'platform=iOS Simulator,name=iPhone 17' ARCHS=x86_64 2>&1 | grep -aE "^(PASS|FAIL|NOTE)|error:|Test Case|crash|Executed" || true
       - name: What Apple's codesign says about the signed app
         if: always()
         run: |

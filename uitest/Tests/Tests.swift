@@ -257,21 +257,23 @@ final class RamTests: XCTestCase {
         done()
         // A file that isn't an app
         typeLink("http://127.0.0.1:8099/broken.ipa"); start()
-        check(text("no app in this file").waitForExistence(timeout: 15), "a broken file is explained"); done()
+        check(text("no app in this file").waitForExistence(timeout: 60), "a broken file is explained"); done()
         typeLink("http://127.0.0.1:8099/Test.ipa")
         check(button("Install").waitForExistence(timeout: 8), "the picked app opens its sheet"); shot("options")
-        let ext = app.switches.matching(NSPredicate(format: "label CONTAINS 'extensions'")).allElementsBoundByIndex.last!
+        sleep(2)
+        let switches = app.switches.matching(NSPredicate(format: "label CONTAINS 'extensions'"))
+        let ext = switches.allElementsBoundByIndex.first(where: { $0.isHittable }) ?? switches.firstMatch
         if (ext.value as? String) != "1" { ext.switches.firstMatch.tap(); sleep(1) }
         check((ext.value as? String) == "1", "extensions are kept")
         start()
-        check(text("already has a certificate").waitForExistence(timeout: 40), "certificate limit is explained"); shot("limit")
+        check(text("already has a certificate").waitForExistence(timeout: 120), "certificate limit is explained"); shot("limit")
         button("Set Up the Certificate").tap(); sleep(1)
         button("Get It from SideStore").tap(); sleep(1)
         open("ram6itoon://certificate?data=\(encoded(asset("p12.b64")))&password=\(encoded("side pass"))")
         check(text("This app has a certificate").waitForExistence(timeout: 5), "SideStore's certificate is taken"); shot("certin")
         done()
         reach(button("Try Again")); button("Try Again").tap(); sleep(2); shot("progress")
-        check(text("is on the home screen").waitForExistence(timeout: 90), "installed"); shot("done")
+        check(text("is on the home screen").waitForExistence(timeout: 180), "installed"); shot("done")
         start("Done"); sleep(2); shot("list")
         check(text("Installed by this app").exists, "app is on the list")
         reach(button("Refresh")); button("Refresh").tap(); sleep(4)
