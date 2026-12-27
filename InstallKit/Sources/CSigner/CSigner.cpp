@@ -146,7 +146,9 @@ char *cs_sign(const char *app, const char *p12, const char *password,
         std::list<ZSignAsset> assets;
         for (size_t i = 0; i < profile_count; i++) {
             assets.push_back(ZSignAsset());
-            if (!assets.back().Init("", p12, profiles[i], "", password, false, false, false)) {
+            // SHA-256 only, as Xcode signs. With SHA-1 beside it, for iOS 10,
+            // Apple's own verifier calls the signature invalid.
+            if (!assets.back().Init("", p12, profiles[i], "", password, false, true, false)) {
                 return strdup(g_errors.empty() ? "The certificate or profile can't be read." : g_errors.c_str());
             }
         }
