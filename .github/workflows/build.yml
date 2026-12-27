@@ -22,7 +22,7 @@ jobs:
     name: Build using xcodebuild command
     # Intel pool: the arm64 one (macos-latest) often has no free runner.
     runs-on: macos-26-intel
-    timeout-minutes: 60
+    timeout-minutes: 90
     env:
       scheme: GetMoreRam
       archive_path: archive
@@ -38,6 +38,22 @@ jobs:
         uses: actions/checkout@v4
         with:
           submodules: recursive
+      # Compiling the install engine takes minutes, so it's kept until its
+      # source changes.
+      - name: Cached install engine
+        id: engine
+        uses: actions/cache@v4
+        with:
+          path: InstallKit/RamKit.xcframework
+          key: ramkit-device-${{ hashFiles('InstallKit/engine/**', 'InstallKit/build-engine.sh') }}
+      - name: Build install engine
+        if: steps.engine.outputs.cache-hit != 'true'
+        timeout-minutes: 40
+        run: |
+          command -v rustup || { curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal; echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"; export PATH="$HOME/.cargo/bin:$PATH"; }
+          InstallKit/build-engine.sh device
+      - name: Check texts
+        run: python3 .github/scripts/check_strings.py
       - name: Set Scheme
         id: scheme
         run: |
