@@ -1,2 +1,5 @@
 .DS_Store
 xcuserdata
+InstallKit/engine/target/
+InstallKit/RamKit.xcframework/
+InstallKit/.build/
