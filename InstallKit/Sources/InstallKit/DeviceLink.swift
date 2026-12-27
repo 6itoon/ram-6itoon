@@ -29,7 +29,7 @@ public struct EngineError: LocalizedError, Decodable {
 }
 
 /// Copies a text of the engine and gives the original back.
-private func take(_ text: UnsafeMutablePointer<CChar>?) -> String {
+func take(_ text: UnsafeMutablePointer<CChar>?) -> String {
     guard let text else { return "" }
     defer { rk_string_free(text) }
     return String(cString: text)
@@ -182,6 +182,16 @@ public final class DeviceLink: @unchecked Sendable {
             var text: UnsafeMutablePointer<CChar>?
             if let error = EngineError(rk_user_apps(handle, &text)) { throw error }
             return try JSONDecoder().decode([DeviceApp].self, from: Data(take(text).utf8))
+        }
+    }
+
+    /// Writes a file into the Documents folder of an app that shares it.
+    public func place(_ data: Data, named name: String, inDocumentsOf bundleID: String) async throws {
+        try await run { handle in
+            let failure = data.withUnsafeBytes {
+                rk_place_file(handle, bundleID, name, $0.bindMemory(to: UInt8.self).baseAddress, data.count)
+            }
+            if let error = EngineError(failure) { throw error }
         }
     }
 

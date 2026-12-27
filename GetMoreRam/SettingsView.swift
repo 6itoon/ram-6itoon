@@ -4,7 +4,6 @@
 //
 
 import SwiftUI
-import UniformTypeIdentifiers
 import UIKit
 import StosSign_API
 import StosSign_Auth
@@ -176,13 +175,7 @@ struct SettingsView: View {
         } message: {
             Text(importResultInfo)
         }
-        .fileImporter(
-            isPresented: $isImportingSideStoreAccount,
-            allowedContentTypes: [.json],
-            allowsMultipleSelection: false
-        ) { result in
-            importSideStoreAccount(result)
-        }
+        .documentPicker(isPresented: $isImportingSideStoreAccount) { importSideStoreAccount(.success([$0])) }
     }
 
     // MARK: Sections
