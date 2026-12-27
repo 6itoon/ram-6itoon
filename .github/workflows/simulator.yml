@@ -44,10 +44,10 @@ jobs:
           for m in ~/Library/Developer/CoreSimulator/Devices/$D/data/Containers/Shared/AppGroup/*/.com.apple.mobile_container_manager.metadata.plist; do
             if plutil -p "$m" | grep -q FileProvider.LocalStorage; then S="$(dirname "$m")/File Provider Storage"; mkdir -p "$S"; base64 -D -i /tmp/assets/pairing.b64 -o "$S/my iphone.mobiledevicepairing"; cp /tmp/assets/www/Test.ipa "$S/"; ls "$S"; fi; done
           (while [ ! -f /tmp/shots/browse.flag ]; do sleep 1; done; dns-sd -B _remotepairing-pairable-host._tcp local. > /tmp/browse.txt 2>&1 & sleep 8; N=$(awk '/_remotepairing/{print $NF}' /tmp/browse.txt | tail -1); (dns-sd -L "$N" _remotepairing-pairable-host._tcp local. > /tmp/lookup.txt 2>&1 & sleep 5; kill $!); P=$(grep -o 'local.:[0-9]*' /tmp/lookup.txt | head -1 | cut -d: -f2); nc -z -G 3 127.0.0.1 $P && echo "port $P open" >> /tmp/lookup.txt) &
-          (n=0; while [ $n -lt 8 ]; do if [ -f /tmp/shots/hang.flag ]; then rm -f /tmp/shots/hang.flag; n=$((n+1)); P=$(pgrep -x GetMoreRam | head -1); [ -n "$P" ] && sample $P 2 -file /tmp/hang-$n.txt >/dev/null 2>&1; fi; sleep 1; done) &
+          (n=0; while [ $n -lt 8 ]; do if [ -f /tmp/shots/hang.flag ]; then rm -f /tmp/shots/hang.flag; n=$((n+1)); P=$(pgrep -x GetMoreRam | head -1); [ -n "$P" ] && (ps -Ao pcpu,comm -r | head -8 > /tmp/hang-$n.txt); fi; sleep 1; done) &
           # The first picker after a boot takes minutes here; let Files take them.
           xcrun simctl launch booted com.apple.DocumentsApp || true; sleep 5; xcrun simctl terminate booted com.apple.DocumentsApp || true
-          xcodebuild test -project uitest/RamUITests.xcodeproj -scheme UITests -only-testing:UITests/RamTests/test10_Install -destination 'platform=iOS Simulator,name=iPhone 17' ARCHS=x86_64 2>&1 | grep -aE "^(PASS|FAIL|NOTE)|error:|Test Case|crash|Executed" || true
+          xcodebuild test -project uitest/RamUITests.xcodeproj -scheme UITests -only-testing:UITests/RamTests/test10_Install -only-testing:UITests/RamTests/test14_Idle -destination 'platform=iOS Simulator,name=iPhone 17' ARCHS=x86_64 2>&1 | grep -aE "^(PASS|FAIL|NOTE)|error:|Test Case|crash|Executed" || true
       - name: What Apple's codesign says about the signed app
         if: always()
         run: |
@@ -65,6 +65,6 @@ jobs:
           echo "=== BONJOUR"; cat /tmp/browse.txt /tmp/lookup.txt || true; echo "=== APP LOG"; cat /tmp/shots/app.log || true
           ls ~/Library/Logs/DiagnosticReports | grep -i getmoreram || echo "no crash reports"
           for c in ~/Library/Logs/DiagnosticReports/GetMoreRam*; do [ -f "$c" ] && head -c 6000 "$c"; done
-          for h in /tmp/hang-*.txt; do echo "=== $h"; sed -n '/Call graph/,$p' "$h" | head -70 | cut -c1-190; done || true
+          for h in /tmp/hang-*.txt; do echo "=== $h"; cat "$h" | cut -c1-120; done || true
           cd /tmp/shots && for f in *.png; do sips -Z 1000 -s format jpeg -s formatOptions 45 "$f" --out "${f%.png}.jpg" >/dev/null; done
           for f in *.jpg; do echo "IMG $f $(base64 -i "$f" | tr -d '\n')"; done

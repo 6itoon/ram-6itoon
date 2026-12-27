@@ -9,7 +9,7 @@ final class RamTests: XCTestCase {
     func launch(_ lang: String = "en", _ locale: String = "en_US", env: [String: String] = [:]) {
         app = XCUIApplication(bundleIdentifier: "com.aigch.getMoreRam")
         app.launchArguments = ["-AppleLanguages", "(\(lang))", "-AppleLocale", locale]
-        app.launchEnvironment = env.merging(["RESET": "1", "STILL": self.name.contains("test1") ? "0" : "1"]) { a, _ in a }
+        app.launchEnvironment = env.merging(["RESET": "1", "STILL": self.name.contains("test1_") ? "0" : "1"]) { a, _ in a }
         app.launch()
         sleep(2)
     }
@@ -328,5 +328,11 @@ final class RamTests: XCTestCase {
         reach(button("Choose an .ipa File"), up: false); button("Choose an .ipa File").tap()
         check(pick("Test"), "the picker gives the app")
         check(text("Test App").waitForExistence(timeout: 10), "the picked app opens its sheet"); shot("sheet")
+    }
+
+    func test14_Idle() {
+        launch(); tab(1); sleep(40)
+        advanced(); reach(row("Pairing")); row("Pairing").tap(); sleep(40)
+        done(); tab(2); sleep(40)
     }
 }

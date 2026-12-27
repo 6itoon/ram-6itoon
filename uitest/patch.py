@@ -63,6 +63,15 @@ edit(g+'Shared.swift',[('        guard let session, Date()','        if Mock.on 
 edit(g+'LogStore.swift',[('        let entry = Entry(date: Date(), text: clean)','        Mock.log("LOG " + clean)\n        let entry = Entry(date: Date(), text: clean)')])
 edit(g+'GetMoreRamApp.swift',[('    init() {\n','''    init() {
         Thread.detachNewThread {
+            func used() -> Double { var r = rusage(); getrusage(RUSAGE_SELF, &r); return Double(r.ru_utime.tv_sec + r.ru_stime.tv_sec) + Double(r.ru_utime.tv_usec + r.ru_stime.tv_usec) / 1e6 }
+            var before = used()
+            while true {
+                Thread.sleep(forTimeInterval: 10)
+                let now = used(); var load = [0.0, 0.0, 0.0]; getloadavg(&load, 3)
+                Mock.log("CPU \\(Int((now - before) * 10))% load \\(Int(load[0]))"); before = now
+            }
+        }
+        Thread.detachNewThread {
             var stuck = false
             while true {
                 let s = DispatchSemaphore(value: 0); let t = Date()
