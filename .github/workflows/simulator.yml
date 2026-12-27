@@ -30,7 +30,7 @@ jobs:
           xcodebuild build -project GetMoreRam.xcodeproj -scheme GetMoreRam -configuration Debug -destination 'generic/platform=iOS Simulator' ARCHS=x86_64 ONLY_ACTIVE_ARCH=NO -derivedDataPath dd CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= CODE_SIGN_IDENTITY=- | grep -E "error:|warning: .*GetMoreRam|Undefined|symbol|BUILD"
       - name: UI tests
         run: |
-          (cd uitest && xcodegen)
+          (cd uitest && xcodegen && xcodebuild build-for-testing -project RamUITests.xcodeproj -scheme UITests -destination 'generic/platform=iOS Simulator' ARCHS=x86_64 | grep -E 'error:|SUCCEEDED|FAILED'; exit ${PIPESTATUS[0]})
           (cd /tmp/assets/www && nohup python3 -m http.server 8099 --bind 127.0.0.1 >/tmp/http.log 2>&1 &)
           xcrun simctl boot "iPhone 17" || true
           xcrun simctl bootstatus "iPhone 17" -b | tail -1

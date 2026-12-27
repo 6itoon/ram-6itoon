@@ -247,7 +247,7 @@ final class RamTests: XCTestCase {
         check(text("This app has a certificate").waitForExistence(timeout: 5), "SideStore's certificate is taken")
         reach(button("Show Certificates")); button("Show Certificates").tap(); sleep(2); shot("portalcerts")
         check(text("Used by this app").exists, "certificate matched with Apple's list")
-        app.navigationBars.buttons["Done"].allElementsBoundByIndex.last?.tap(); sleep(1)
+        app.navigationBars.buttons.matching(NSPredicate(format: "label == 'Done'")).allElementsBoundByIndex.last?.tap(); sleep(1)
         reach(button("Try Again")); button("Try Again").tap(); sleep(3); shot("progress")
         check(text("is on the home screen").waitForExistence(timeout: 90), "installed"); shot("done")
         for t in app.staticTexts.allElementsBoundByIndex { note(t.label) }
