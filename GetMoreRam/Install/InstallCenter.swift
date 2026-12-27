@@ -38,6 +38,8 @@ final class InstallCenter: ObservableObject {
     @Published var job: InstallJob?
     /// Answers to a file or link handed to the app, shown once.
     @Published var notice: String?
+    /// Whether `notice` is good news.
+    private(set) var noticeIsGood = false
     /// Records with a refresh or removal under way.
     @Published private(set) var busy: Set<String> = []
 
@@ -115,6 +117,7 @@ final class InstallCenter: ObservableObject {
 
     /// A link to this app: SideStore's answers, or an app to install.
     func open(_ url: URL) {
+        noticeIsGood = false
         if url.isFileURL {
             Task { await openPackage(at: url) }
             return
@@ -132,8 +135,7 @@ final class InstallCenter: ObservableObject {
             do {
                 guard let data = value("data").flatMap(Self.decoded(base64:)) else { throw "This isn't a pairing file.".loc }
                 try setPairing(data)
-                notice = "The pairing file is in.".loc
-                Haptics.success()
+                succeed("The pairing file is in.".loc)
             } catch {
                 notice = error.localizedDescription
             }
@@ -151,14 +153,19 @@ final class InstallCenter: ObservableObject {
             }
             setIdentity(identity, for: team.identifier)
             LogStore.shared.append("Certificate imported from SideStore")
-            notice = "SideStore's certificate is in. Both apps now sign with the same one.".loc
-            Haptics.success()
+            succeed("SideStore's certificate is in. Both apps now sign with the same one.".loc)
         case "install":
             guard let link = value("url").flatMap(URL.init(string:)), link.scheme?.lowercased() == "https" else { return }
             begin(InstallJob(link: link, name: link.deletingPathExtension().lastPathComponent, iconURL: nil))
         default:
             break
         }
+    }
+
+    private func succeed(_ text: String) {
+        noticeIsGood = true
+        notice = text
+        Haptics.success()
     }
 
     /// Links turn "+" into a space, and some senders drop the padding.

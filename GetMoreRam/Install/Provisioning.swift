@@ -7,6 +7,7 @@
 
 import Foundation
 import InstallKit
+import Security
 import StosSign_API
 import StosSign_Common
 
@@ -53,7 +54,8 @@ enum Provisioning {
                              session: AppleAPISession) async throws -> PortalProfile {
         var profile = try await PortalAPI.profile(for: appID, team: team, session: session)
         let created = ProfileContents(profile.data)?.created ?? .distantPast
-        if Date().timeIntervalSince(created) > 600, !profile.identifier.isEmpty {
+        // One from before the certificate was made doesn't list it.
+        if Date().timeIntervalSince(created) > 600 || !lists(identity, in: profile), !profile.identifier.isEmpty {
             do {
                 try await PortalAPI.deleteProfile(profile, team: team, session: session)
                 profile = try await PortalAPI.profile(for: appID, team: team, session: session)
@@ -61,17 +63,19 @@ enum Provisioning {
                 LogStore.shared.append("Kept the existing profile: \(error.localizedDescription)")
             }
         }
-        if let contents = ProfileContents(profile.data), !contents.certificates.isEmpty {
-            // iOS turns down a profile without the certificate the app is
-            // signed with; better to say so than to fail at the last step.
-            let serials = contents.certificates.compactMap(certificateSerial)
-            guard serials.isEmpty || serials.contains(identity.serial) else {
-                throw "Apple's profile doesn't include the certificate in use. Try again in a minute.".loc
-            }
-            return PortalProfile(identifier: profile.identifier, data: profile.data,
-                                 expires: contents.expires ?? profile.expires)
+        // iOS turns down an app signed with a certificate its profile doesn't
+        // list; better to say so than to fail at the last step.
+        guard lists(identity, in: profile) else {
+            throw "Apple's profile doesn't include the certificate in use. Try again in a minute.".loc
         }
-        return profile
+        return PortalProfile(identifier: profile.identifier, data: profile.data,
+                             expires: ProfileContents(profile.data)?.expires ?? profile.expires)
+    }
+
+    /// True as well when the profile can't be read, which isn't a reason to stop.
+    private static func lists(_ identity: SigningIdentity, in profile: PortalProfile) -> Bool {
+        let serials = (ProfileContents(profile.data)?.certificates ?? []).compactMap(certificateSerial)
+        return serials.isEmpty || serials.contains(identity.serial)
     }
 
     private static func certificateSerial(_ der: Data) -> String? {

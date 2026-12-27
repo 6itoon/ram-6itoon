@@ -204,7 +204,7 @@
 "%@ and everything saved in it will be deleted from this iPhone." = "%@ and everything saved in it will be deleted from this iPhone.";
 "%@ couldn't be added." = "%@ couldn't be added.";
 "%@ is on the home screen. If iOS says the developer isn't trusted, allow it in Settings › General › VPN & Device Management." = "%@ is on the home screen. If iOS says the developer isn't trusted, allow it in Settings › General › VPN & Device Management.";
-"%d apps" = "%d apps";
+"Apps: %d" = "Apps: %d";
 "A VPN that never leaves the iPhone: it hands this app's connections back to the iPhone, so it takes them as a computer's. If you already have one for SideStore, just turn it on. Otherwise:" = "A VPN that never leaves the iPhone: it hands this app's connections back to the iPhone, so it takes them as a computer's. If you already have one for SideStore, just turn it on. Otherwise:";
 "A key for the certificate couldn't be made." = "A key for the certificate couldn't be made.";
 "A pairing file is missing" = "A pairing file is missing";
