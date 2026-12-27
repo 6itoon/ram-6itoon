@@ -29,7 +29,7 @@ const LOOPBACK_PEER: Ipv4Addr = Ipv4Addr::new(10, 7, 0, 1);
 const REMOTE_PAIRING_PORT: u16 = 49152;
 const LOCKDOWN_PORT: u16 = 62078;
 const LABEL: &str = "ram 6itoon";
-const DIAL: Duration = Duration::from_secs(6);
+const DIAL: Duration = Duration::from_secs(7);
 const SETUP: Duration = Duration::from_secs(20);
 /// Long enough to look for the listener on every port.
 const SEARCH: Duration = Duration::from_secs(75);

@@ -296,7 +296,6 @@
 "SideStore's certificate is in. Both apps now sign with the same one." = "گواهی SideStore وارد شد. حالا هر دو اپ با یک گواهی امضا می‌کنند.";
 "Sign In" = "ورود";
 "Sign in first" = "اول وارد حساب شو";
-"Sign in first, then get the certificate again." = "اول وارد حساب شو، بعد دوباره گواهی را بگیر.";
 "Sign in on the Settings tab." = "از تب تنظیمات وارد شو.";
 "Signing" = "امضا";
 "Signing failed" = "امضا انجام نشد";
@@ -388,3 +387,4 @@
 "Your own .ipa" = "فایل ‎.ipa خودت";
 "iOS doesn't let the app be seen. Allow it under Settings › Privacy & Security › Local Network." = "‏iOS اجازه نمی‌دهد اپ دیده شود. از Settings › Privacy & Security › Local Network اجازه‌اش را بده.";
 "iOS isn't taking connections" = "‏iOS اتصال را قبول نمی‌کند";
+"The certificate this app was signed with is gone. Install the app again." = "گواهی‌ای که این برنامه با آن امضا شده دیگر وجود ندارد. دوباره نصبش کن.";

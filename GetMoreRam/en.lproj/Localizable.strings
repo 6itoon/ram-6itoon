@@ -296,7 +296,6 @@
 "SideStore's certificate is in. Both apps now sign with the same one." = "SideStore's certificate is in. Both apps now sign with the same one.";
 "Sign In" = "Sign In";
 "Sign in first" = "Sign in first";
-"Sign in first, then get the certificate again." = "Sign in first, then get the certificate again.";
 "Sign in on the Settings tab." = "Sign in on the Settings tab.";
 "Signing" = "Signing";
 "Signing failed" = "Signing failed";
@@ -388,3 +387,4 @@
 "Your own .ipa" = "Your own .ipa";
 "iOS doesn't let the app be seen. Allow it under Settings › Privacy & Security › Local Network." = "iOS doesn't let the app be seen. Allow it under Settings › Privacy & Security › Local Network.";
 "iOS isn't taking connections" = "iOS isn't taking connections";
+"The certificate this app was signed with is gone. Install the app again." = "The certificate this app was signed with is gone. Install the app again.";

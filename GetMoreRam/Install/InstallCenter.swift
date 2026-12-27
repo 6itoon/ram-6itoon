@@ -25,6 +25,8 @@ struct InstalledRecord: Codable, Identifiable, Equatable {
     var expires: Date?
     var installed: Date
     var hasIcon: Bool
+    /// The certificate's; missing in records from 1.5.
+    var serial: String?
 }
 
 @MainActor
@@ -44,9 +46,16 @@ final class InstallCenter: ObservableObject {
     @Published private(set) var busy: Set<String> = []
 
     private(set) var pairingFile: Data?
-    /// Until when an answer of SideStore's is expected.
-    private var awaitingPairing = Date.distantPast
-    private var awaitingCertificate = Date.distantPast
+    /// Until when an answer of SideStore's is expected. Saved, because iOS may
+    /// end this app while SideStore is in front.
+    private var awaitingPairing: Date {
+        get { UserDefaults.standard.object(forKey: "InstallAwaitingPairing") as? Date ?? .distantPast }
+        set { UserDefaults.standard.set(newValue, forKey: "InstallAwaitingPairing") }
+    }
+    private var awaitingCertificate: Date {
+        get { UserDefaults.standard.object(forKey: "InstallAwaitingCertificate") as? Date ?? .distantPast }
+        set { UserDefaults.standard.set(newValue, forKey: "InstallAwaitingCertificate") }
+    }
     private var watcher: AnyCancellable?
     /// SideStore answers the same WireGuard tunnel, and while it's in the
     /// background it can still hold the port.
@@ -89,12 +98,18 @@ final class InstallCenter: ObservableObject {
 
     // MARK: Certificate
 
+    /// One that came from SideStore before anyone was signed in counts for
+    /// whichever team is asked about; Apple's list tells whether it belongs.
+    private static let anyTeam = "any"
+
     func identity(for teamID: String) -> SigningIdentity? {
-        guard let data = Keychain.shared.installData(for: "identity.\(teamID)") else { return nil }
+        guard let data = Keychain.shared.installData(for: "identity.\(teamID)")
+                ?? Keychain.shared.installData(for: "identity.\(Self.anyTeam)") else { return nil }
         return try? JSONDecoder().decode(SigningIdentity.self, from: data)
     }
 
     func setIdentity(_ identity: SigningIdentity?, for teamID: String) {
+        Keychain.shared.setInstallData(nil, for: "identity.\(Self.anyTeam)")
         Keychain.shared.setInstallData(identity.flatMap { try? JSONEncoder().encode($0) }, for: "identity.\(teamID)")
         objectWillChange.send()
     }
@@ -142,16 +157,12 @@ final class InstallCenter: ObservableObject {
         case "certificate":
             guard awaitingCertificate > Date() else { return }
             awaitingCertificate = .distantPast
-            guard let team = DataManager.shared.model.team else {
-                notice = "Sign in first, then get the certificate again.".loc
-                return
-            }
             guard let data = value("data").flatMap(Self.decoded(base64:)),
                   let identity = SigningIdentity(p12: data, password: value("password") ?? "") else {
                 notice = "SideStore's certificate couldn't be read.".loc
                 return
             }
-            setIdentity(identity, for: team.identifier)
+            setIdentity(identity, for: DataManager.shared.model.team?.identifier ?? Self.anyTeam)
             LogStore.shared.append("Certificate imported from SideStore")
             succeed("SideStore's certificate is in. Both apps now sign with the same one.".loc)
         case "install":
@@ -279,7 +290,15 @@ final class InstallCenter: ObservableObject {
         guard let pairingFile else { throw InstallProblem.noPairing }
         updateLoopback()
         do {
-            let link = try await DeviceLink.connect(pairingFile: pairingFile)
+            let link: DeviceLink
+            do {
+                link = try await DeviceLink.connect(pairingFile: pairingFile)
+            } catch let error as EngineError where error.code == "no_route" && NetworkState.current().vpn != nil && !loopbackBlocked {
+                // WireGuard takes a few seconds to notice that this end is
+                // back, after the app was away.
+                try await Task.sleep(for: .seconds(1))
+                link = try await DeviceLink.connect(pairingFile: pairingFile)
+            }
             LogStore.shared.append("Connected to this iPhone (\(link.info.route))")
             return link
         } catch let error as EngineError {
@@ -342,14 +361,19 @@ final class InstallCenter: ObservableObject {
             forget(record.id)
             throw "This app isn't on the iPhone any more, so it was taken off the list.".loc
         }
-        let identity = try await Provisioning.identity(team: team, session: session)
+        // A new profile helps only an app signed with a certificate that's
+        // still good.
+        let again = "The certificate this app was signed with is gone. Install the app again.".loc
+        guard let identity = try await Provisioning.savedIdentity(team: team, session: session),
+              record.serial == nil || record.serial == identity.serial else { throw again }
         let listing = try await PortalAPI.listAppIDs(team: team, session: session)
         var expires: Date?
         for component in record.components {
             guard let appID = listing.items.first(where: { $0.appID.bundleIdentifier == component })?.appID else {
                 throw "An App ID of this app is gone. Install the app again.".loc
             }
-            let profile = try await Provisioning.freshProfile(for: appID, identity: identity, team: team, session: session)
+            let profile = try await Provisioning.freshProfile(for: appID, identity: identity, udid: link.info.udid,
+                                                              team: team, session: session)
             try await link.install(profile: profile.data)
             if let date = profile.expires { expires = min(expires ?? date, date) }
         }

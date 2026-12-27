@@ -313,7 +313,8 @@ final class InstallJob: ObservableObject, Identifiable {
             try Task.checkCancellation()
             guard let appID = appIDs[component.bundleID] else { continue }
             await model.refreshAnisette()
-            let profile = try await Provisioning.freshProfile(for: appID, identity: identity, team: team, session: session)
+            let profile = try await Provisioning.freshProfile(for: appID, identity: identity, udid: udid,
+                                                              team: team, session: session)
             profiles[component.bundleID] = profile.data
             if let date = profile.expires { expires = min(expires ?? date, date) }
             fraction = Double(index + 1) / Double(package.components.count)
@@ -342,7 +343,8 @@ final class InstallJob: ObservableObject, Identifiable {
 
         center.remember(InstalledRecord(id: bundleID, name: name, version: info?.version ?? "",
                                         teamID: team.identifier, components: package.components.map(\.bundleID),
-                                        expires: expires, installed: Date(), hasIcon: false), icon: icon)
+                                        expires: expires, installed: Date(), hasIcon: false,
+                                        serial: identity.serial), icon: icon)
         if let own = self.file {
             try? FileManager.default.removeItem(at: own)
             self.file = nil
