@@ -205,95 +205,116 @@ final class RamTests: XCTestCase {
         reach(f); f.tap(); f.typeText(s); f.typeText("\n"); sleep(2)
     }
 
+    func advanced(_ open: Bool = true) {
+        let b = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Advanced'")).firstMatch
+        reach(b)
+        if app.textFields.matching(NSPredicate(format: "placeholderValue CONTAINS '.ipa'")).firstMatch.exists != open { b.tap(); sleep(1) }
+    }
+    func done() { app.navigationBars.buttons.matching(NSPredicate(format: "label == 'Done'")).allElementsBoundByIndex.last?.tap(); sleep(1) }
+    func start(_ label: String = "Install") { app.buttons.matching(NSPredicate(format: "label == %@", label)).allElementsBoundByIndex.last?.tap() }
+    func row(_ name: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch }
+    func choose(_ name: String) {
+        let menu = app.buttons.matching(NSPredicate(format: "label CONTAINS 'SideStore' OR label CONTAINS '.ipa' OR label CONTAINS 'Madeira' OR label CONTAINS 'AltStore'")).firstMatch
+        reach(menu, up: false); menu.tap(); sleep(1); shot("menu")
+        app.buttons.matching(NSPredicate(format: "label == %@", name)).allElementsBoundByIndex.last?.tap(); sleep(1)
+    }
+    func asset(_ name: String) -> String { (try? String(contentsOfFile: "/tmp/assets/\(name)", encoding: .utf8)) ?? "" }
+    func open(_ link: String) { app.open(URL(string: link)!); sleep(2) }
+    func encoded(_ s: String) -> String { s.addingPercentEncoding(withAllowedCharacters: .alphanumerics)! }
+    func typeLink(_ s: String) {
+        advanced()
+        let f = app.textFields.matching(NSPredicate(format: "placeholderValue CONTAINS '.ipa'")).firstMatch
+        reach(f); f.tap(); f.typeText(s); f.typeText("\n"); sleep(2)
+    }
+    /// Taps a file in the picker.
+    func pick(_ name: String) {
+        sleep(3)
+        for place in ["Browse", "On My iPhone"] {
+            let b = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", place)).firstMatch
+            if b.waitForExistence(timeout: 4), b.isHittable { b.tap(); sleep(1) }
+        }
+        shot("picker")
+        let file = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+        check(file.waitForExistence(timeout: 6), "\(name) is in the picker")
+        file.tap(); sleep(3)
+    }
+
     func test10_Install() {
-        launch(); tab(1); shot("empty")
-        check(text("Before installing").waitForExistence(timeout: 5), "install tab opens")
-        // Not signed in yet
-        typeLink("http://127.0.0.1:8099/Test.ipa"); shot("options")
-        check(button("Install").waitForExistence(timeout: 4), "install sheet opens")
-        app.buttons.matching(NSPredicate(format: "label == 'Install'")).allElementsBoundByIndex.last?.tap()
+        launch(); tab(1); shot("page")
+        check(row("Install SideStore").waitForExistence(timeout: 5), "install tab opens")
+        row("Install SideStore").tap()
         check(text("Sign in first").waitForExistence(timeout: 5), "asks to sign in"); shot("signinfirst")
-        app.navigationBars.buttons["Done"].firstMatch.tap(); sleep(1)
+        done()
         login("Sign in", "Continue", "Verify", code: "123456")
         check(text("Mock Free").waitForExistence(timeout: 8), "team picker"); text("Mock Free").tap(); sleep(2)
         tab(1)
-        // Pairing file through SideStore's link
         open("ram6itoon://pairingFile?data=\(encoded(asset("pairing.b64")))")
         check(!app.alerts.firstMatch.exists, "a pairing file nobody asked for is ignored")
-        app.buttons.matching(NSPredicate(format: "label CONTAINS 'Pairing file'")).firstMatch.tap(); sleep(1); shot("pairing")
-        button("Get It from SideStore").tap()
-        check(text("isn't installed").waitForExistence(timeout: 5), "says SideStore is missing")
-        open("ram6itoon://pairingFile?data=\(encoded(asset("pairing.b64")))"); shot("paired")
-        check(text("connects through the loopback VPN").waitForExistence(timeout: 5), "pairing file is taken and its kind shown")
-        app.navigationBars.buttons["Done"].firstMatch.tap(); sleep(1)
-        app.buttons.matching(NSPredicate(format: "label CONTAINS 'Connection'")).firstMatch.tap(); sleep(1); shot("connection")
-        app.navigationBars.buttons["Done"].firstMatch.tap(); sleep(1)
+        advanced(); reach(row("Pairing")); row("Pairing").tap(); sleep(1); shot("pairing")
+        // The picker: a wrong file, then the pairing file, with the ending computers give it
+        reach(button("Choose a Pairing File")); button("Choose a Pairing File").tap()
+        pick("Test"); check(text("isn't a pairing file").waitForExistence(timeout: 5), "a wrong file is turned down"); shot("wrongfile")
+        reach(button("Choose a Pairing File")); button("Choose a Pairing File").tap()
+        pick("my iphone"); shot("paired")
+        reach(text("connects through the loopback VPN"), up: false)
+        check(text("connects through the loopback VPN").exists, "pairing file is taken and its kind shown")
+        done()
         // A file that isn't an app
-        typeLink("127.0.0.1:8099/broken.ipa"); sleep(1)
-        app.navigationBars.buttons["Done"].firstMatch.tap(); sleep(1)
-        typeLink("http://127.0.0.1:8099/broken.ipa")
-        app.buttons.matching(NSPredicate(format: "label == 'Install'")).allElementsBoundByIndex.last?.tap()
-        check(text("no app in this file").waitForExistence(timeout: 15), "a broken file is explained"); shot("broken")
-        app.navigationBars.buttons["Done"].firstMatch.tap(); sleep(1)
-        // The real one: certificate limit, then SideStore's certificate
-        typeLink("http://127.0.0.1:8099/Test.ipa")
-        sleep(2); for w in app.switches.allElementsBoundByIndex { note("switch \(w.label) = \(String(describing: w.value)) \(w.frame)") }
-        let ext = app.switches.matching(NSPredicate(format: "label CONTAINS 'extensions'")).firstMatch
-        ext.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap(); sleep(1)
-        note("after a coordinate tap: \(String(describing: ext.value))")
-        if (ext.value as? String) != "1" { ext.switches.firstMatch.tap(); sleep(1); note("after a tap on the switch: \(String(describing: ext.value))") }
-        if (ext.value as? String) != "1" { app.switches.element(boundBy: 3).press(forDuration: 0.1); sleep(1); note("after a press: \(String(describing: ext.value))") }
-        shot("extensions"); check((ext.value as? String) == "1", "extensions are kept")
-        app.buttons.matching(NSPredicate(format: "label == 'Install'")).allElementsBoundByIndex.last?.tap()
-        check(text("already has a certificate").waitForExistence(timeout: 30), "certificate limit is explained"); shot("limit")
-        button("Set Up the Certificate").tap(); sleep(1); shot("certificate")
+        typeLink("http://127.0.0.1:8099/broken.ipa"); start()
+        check(text("no app in this file").waitForExistence(timeout: 15), "a broken file is explained"); done()
+        // The person's own .ipa, from the menu
+        choose("Your own .ipa"); shot("custom")
+        reach(button("Choose an .ipa File"), up: false); button("Choose an .ipa File").tap()
+        pick("Test")
+        check(button("Install").waitForExistence(timeout: 8), "the picked app opens its sheet"); shot("options")
+        let ext = app.switches.matching(NSPredicate(format: "label CONTAINS 'extensions'")).allElementsBoundByIndex.last!
+        if (ext.value as? String) != "1" { ext.switches.firstMatch.tap(); sleep(1) }
+        check((ext.value as? String) == "1", "extensions are kept")
+        start()
+        check(text("already has a certificate").waitForExistence(timeout: 40), "certificate limit is explained"); shot("limit")
+        button("Set Up the Certificate").tap(); sleep(1)
         button("Get It from SideStore").tap(); sleep(1)
-        open("ram6itoon://certificate?data=\(encoded(asset("p12.b64")))&password=\(encoded("side pass"))"); shot("certin")
-        check(text("This app has a certificate").waitForExistence(timeout: 5), "SideStore's certificate is taken")
-        reach(button("Show Certificates")); button("Show Certificates").tap(); sleep(2); shot("portalcerts")
-        check(text("Used by this app").exists, "certificate matched with Apple's list")
-        app.navigationBars.buttons.matching(NSPredicate(format: "label == 'Done'")).allElementsBoundByIndex.last?.tap(); sleep(1)
-        reach(button("Try Again")); button("Try Again").tap(); sleep(3); shot("progress")
+        open("ram6itoon://certificate?data=\(encoded(asset("p12.b64")))&password=\(encoded("side pass"))")
+        check(text("This app has a certificate").waitForExistence(timeout: 5), "SideStore's certificate is taken"); shot("certin")
+        done()
+        reach(button("Try Again")); button("Try Again").tap(); sleep(2); shot("progress")
         check(text("is on the home screen").waitForExistence(timeout: 90), "installed"); shot("done")
-        for t in app.staticTexts.allElementsBoundByIndex { note(t.label) }
-        app.buttons.matching(NSPredicate(format: "label == 'Done'")).allElementsBoundByIndex.last?.tap(); sleep(2); shot("list")
+        start("Done"); sleep(2); shot("list")
         check(text("Installed by this app").exists, "app is on the list")
-        check(text("6d").exists, "days left are shown")
-        reach(button("Refresh")); button("Refresh").tap(); sleep(4); shot("refreshed")
+        reach(button("Refresh")); button("Refresh").tap(); sleep(4)
         check(!app.alerts.firstMatch.exists, "refresh works")
-        button("Remove").tap(); sleep(1); shot("remove")
-        button("Remove from iPhone").tap(); sleep(3); shot("removed")
+        button("Remove").tap(); sleep(1); button("Remove from iPhone").tap(); sleep(3)
         check(!text("Installed by this app").exists, "removed")
+        // One from the menu, downloaded for real
+        choose("SideStore"); reach(row("Install SideStore"), up: false); row("Install SideStore").tap(); sleep(6); shot("downloading")
+        check(text("is on the home screen").waitForExistence(timeout: 420), "SideStore downloaded, signed and installed"); shot("sidestore")
+        for t in app.staticTexts.allElementsBoundByIndex { note(t.label) }
     }
 
-    /// The Rust engine itself, asked to connect where nothing answers.
-    func test11_EngineAndSources() {
-        launch(env: ["REALLINK": "1"]); tab(1); sleep(6)
-        app.buttons.matching(NSPredicate(format: "label CONTAINS 'Pairing file'")).firstMatch.tap(); sleep(1)
-        button("Get It from SideStore").tap(); sleep(1)
-        open("ram6itoon://pairingFile?data=\(encoded(asset("pairing.b64")))")
-        app.navigationBars.buttons["Done"].firstMatch.tap(); sleep(1)
-        app.buttons.matching(NSPredicate(format: "label CONTAINS 'Connection'")).firstMatch.tap(); sleep(1)
-        button("Test the Connection").tap()
-        check(text("loopback VPN is off").waitForExistence(timeout: 40), "engine says the VPN is off"); shot("vpnoff")
-        app.navigationBars.buttons["Done"].firstMatch.tap(); sleep(1)
-        reach(button("Get")); shot("apps")
-        check(app.staticTexts["ram 6itoon"].exists, "own source loaded")
-        let sources = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Sources'")).firstMatch
-        reach(sources, up: false); sources.tap(); sleep(1); shot("sources")
-        for name in ["UTM", "LiveContainer", "Provenance", "SideStore Team Picks"] {
-            let add = app.buttons.matching(NSPredicate(format: "label == 'Add'")).element(boundBy: 1)
-            guard add.exists else { break }
-            add.tap(); sleep(5); note("added \(name)")
-        }
-        shot("sources2")
-        app.navigationBars.buttons.firstMatch.tap(); sleep(1); reach(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'All '")).firstMatch); shot("apps2")
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'All '")).firstMatch.tap(); sleep(2); shot("all")
+    func test11_PairingHost() {
+        launch(env: ["REALLINK": "1", "CATALOG": "1"]); tab(1); sleep(3)
+        advanced(); reach(row("Pairing")); row("Pairing").tap(); sleep(1)
+        button("Start Pairing").tap(); sleep(3)
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        for _ in 0..<3 { let ok = springboard.buttons["Allow"].firstMatch; if ok.waitForExistence(timeout: 4) { shot("permission"); ok.tap(); sleep(1) } }
+        shot("waiting")
+        check(text("Waiting for Settings").exists, "waits for Settings")
+        try? "go".write(toFile: "/tmp/shots/browse.flag", atomically: true, encoding: .utf8)
+        XCUIDevice.shared.press(.home); sleep(45); app.activate(); sleep(2)
+        check(text("Waiting for Settings").exists, "still waiting after 45 s in the background"); shot("back")
+        button("Cancel").tap(); sleep(1)
+        check(button("Start Pairing").waitForExistence(timeout: 5), "cancel ends it")
+        done()
+        open("ram6itoon://nothing")
+        row("Connection").tap(); sleep(1); shot("connection")
+        done(); choose("AltStore"); shot("altstore"); choose("Madeira"); shot("madeira"); choose("LiveContainer + SideStore"); shot("livecontainer")
+        sleep(10)
     }
 
     func test12_Persian() {
-        launch("fa", "fa_IR"); tab(1); sleep(4); shot("top"); app.swipeUp(); sleep(1); shot("bottom")
+        launch("fa", "fa_IR"); tab(1); sleep(5); shot("top"); app.swipeUp(); sleep(1); shot("bottom")
         app.swipeDown(velocity: .fast); sleep(1)
-        app.buttons.matching(NSPredicate(format: "label CONTAINS 'اتصال'")).firstMatch.tap(); sleep(1); shot("connection"); app.swipeUp(); sleep(1); shot("connection2")
+        let p = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'جفت شدن'")).firstMatch
+        reach(p); p.tap(); sleep(1); shot("pairing")
     }
 }

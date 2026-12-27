@@ -101,6 +101,7 @@ final class MockLink: @unchecked Sendable {
     func userApps() async throws -> [DeviceApp] {
         try JSONDecoder().decode([DeviceApp].self, from: JSONSerialization.data(withJSONObject: Self.apps.map { ["id": $0, "name": $0, "version": "1"] }))
     }
+    func place(_ data: Data, named name: String, inDocumentsOf bundleID: String) async throws { Mock.log("MOCK place \\(name) \\(data.count) in \\(bundleID)") }
     func uninstall(bundleID: String) async throws { Self.apps.remove(bundleID) }
 }
 ''')
@@ -117,3 +118,7 @@ edit(P,[
 ('        let listed = try await post("ios/listApplicationGroups','        if Mock.on { Mock.log("MOCK groups \\(groups) -> \\(appID.bundleIdentifier)"); return }\n        let listed = try await post("ios/listApplicationGroups'),
 ('        let response = try await post("ios/downloadTeam','        if Mock.on { return PortalProfile(identifier: "P", data: try Data(contentsOf: URL(fileURLWithPath: "/tmp/assets/\\(appID.bundleIdentifier).mobileprovision")), expires: nil) }\n        let response = try await post("ios/downloadTeam'),
 ])
+
+edit(i+'SelfPairing.swift',[('        if #available(iOS 27, *) { return true }\n        return false','        return ProcessInfo.processInfo.environment["NOSELF"] != "1"')])
+edit(i+'InstallJob.swift',[('over device: DeviceLink)','over device: MockLink)')])
+edit(i+'InstallView.swift',[('        .task { await icons.load() }\n','        .task { await icons.load(); Mock.log("ICONS \\(icons.images.keys.map(\\.rawValue).sorted())") }\n        .task {\n            guard ProcessInfo.processInfo.environment["CATALOG"] == "1" else { return }\n            for app in CatalogApp.allCases { for channel in app.channels {\n                do {\n                    let url = try await app.download(channel)\n                    var r = URLRequest(url: url); r.httpMethod = "HEAD"\n                    let (_, a) = try await URLSession.shared.data(for: r)\n                    Mock.log("CATALOG \\(app.rawValue) \\(channel.rawValue) \\((a as? HTTPURLResponse)?.statusCode ?? 0) \\(a.expectedContentLength) \\(url)")\n                } catch { Mock.log("CATALOG \\(app.rawValue) \\(channel.rawValue) FAILED \\(error)") }\n            } }\n        }\n')])
