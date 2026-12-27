@@ -222,9 +222,10 @@ final class RamTests: XCTestCase {
     /// Taps a file in the picker.
     func pick(_ name: String) {
         sleep(3)
-        for place in ["Browse", "On My iPhone"] {
-            let b = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", place)).firstMatch
-            if b.waitForExistence(timeout: 4), b.isHittable { b.tap(); sleep(1) }
+        let named = { (l: String) in self.app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", l)) }
+        if !named(name).firstMatch.exists {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.713, dy: 0.94)).tap(); sleep(3); shot("browse")
+            for cell in named("On My iPhone").allElementsBoundByIndex where cell.isHittable { cell.tap(); sleep(2); break }
         }
         shot("picker")
         let file = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
