@@ -31,8 +31,8 @@ struct InstallProblem: LocalizedError {
     }
 
     static var noPairing: InstallProblem {
-        InstallProblem(title: "A pairing file is missing".loc,
-                       advice: "It's what lets this app talk to the iPhone it runs on. SideStore can hand over its own.".loc,
+        InstallProblem(title: "This iPhone isn't paired yet".loc,
+                       advice: "Pairing lets the app talk to the iPhone it runs on. It takes a minute, once.".loc,
                        fix: .pairing)
     }
 
@@ -62,6 +62,9 @@ struct InstallProblem: LocalizedError {
             title = "No Wi-Fi".loc
             advice = "Join a Wi-Fi network or turn on Personal Hotspot. Mobile data alone isn't enough.".loc
             fix = .wifi
+        case "no_listener":
+            title = "iOS isn't taking connections".loc
+            advice = "Turn on Developer Mode in Settings › Privacy & Security. If it's on already, restart the iPhone and try again.".loc
         case "pairing_rejected":
             title = "The iPhone doesn't accept this pairing file".loc
             advice = "It was made for another iPhone, or pairing was reset since. Get a new one.".loc
@@ -152,7 +155,9 @@ final class InstallJob: ObservableObject, Identifiable {
     enum State: Equatable { case ready, running, failed, done }
 
     let id = UUID()
-    private let link: URL?
+    /// Finds the link, for apps whose newest file has a name of its own.
+    private let find: (() async throws -> URL)?
+    private var link: URL?
     let iconURL: URL?
     private var file: URL?
     @Published private(set) var info: PackageInfo?
@@ -178,16 +183,25 @@ final class InstallJob: ObservableObject, Identifiable {
     private var task: Task<Void, Never>?
 
     var isRunning: Bool { state == .running }
-    var hasDownload: Bool { link != nil }
+    var hasDownload: Bool { link != nil || find != nil }
     var host: String? { link?.host }
 
     init(link: URL, name: String, iconURL: URL?) {
+        find = nil
         self.link = link
         self.name = name
         self.iconURL = iconURL
     }
 
+    init(_ app: CatalogApp, channel: CatalogApp.Channel) {
+        find = { try await app.download(channel) }
+        iconURL = nil
+        name = app.name
+        icon = CatalogIcons.shared.images[app]
+    }
+
     init(file: URL, info: PackageInfo) {
+        find = nil
         link = nil
         iconURL = nil
         self.file = file
@@ -214,19 +228,21 @@ final class InstallJob: ObservableObject, Identifiable {
         warnings = []
         fraction = nil
         UIApplication.shared.isIdleTimerDisabled = true
-        // Leaving for a moment shouldn't end the install.
-        let background = UIApplication.shared.beginBackgroundTask(withName: "Install")
+        // Going to turn on the VPN, or to another app, shouldn't end it.
+        let presence = BackgroundPresence()
+        presence.begin()
         task = Task { [weak self] in
             await self?.work()
             UIApplication.shared.isIdleTimerDisabled = false
-            UIApplication.shared.endBackgroundTask(background)
+            presence.end()
+            if UIApplication.shared.applicationState == .background { InstallCenter.shared.wentAway() }
         }
     }
 
-    /// Stops before the app reaches the iPhone. After that iOS finishes alone.
+    /// Works until the app is on its way over; that can't be stopped halfway.
     func cancel() { task?.cancel() }
 
-    var canCancel: Bool { isRunning && stage != .install }
+    var canCancel: Bool { isRunning && stage.rawValue < Stage.upload.rawValue }
 
     private func enter(_ stage: Stage) throws {
         try Task.checkCancellation()
@@ -263,11 +279,16 @@ final class InstallJob: ObservableObject, Identifiable {
         guard !center.pairing.isEmpty else { throw InstallProblem.noPairing }
 
         // Everything that can fail for free comes before anything that uses up
-        // one of the week's App IDs.
+        // one of the week's App IDs, and nobody should wait for a download to
+        // learn that the VPN is off.
+        if !center.canConnect {
+            try enter(.connect)
+            _ = try await center.connect()
+        }
         let file = try await package()
         try enter(.connect)
-        let device = try await center.connect()
-        guard let udid = device.info.udid else {
+        let udid = try await center.connect().info.udid
+        guard let udid else {
             throw InstallProblem(title: "Couldn't connect to this iPhone".loc, advice: "", detail: "no UDID")
         }
 
@@ -306,6 +327,8 @@ final class InstallJob: ObservableObject, Identifiable {
 
         try enter(.upload)
         let bundleID = package.main.bundleID
+        // A new tunnel: the first has been idle while Apple was asked.
+        let device = try await center.connect()
         try await device.install(ipa: signed, bundleID: bundleID) { [weak self] step, fraction in
             Task { @MainActor [weak self] in
                 guard let self, self.state == .running else { return }
@@ -315,6 +338,7 @@ final class InstallJob: ObservableObject, Identifiable {
             }
         }
         withExtendedLifetime(package) {}
+        await handPairing(to: bundleID, over: device)
 
         center.remember(InstalledRecord(id: bundleID, name: name, version: info?.version ?? "",
                                         teamID: team.identifier, components: package.components.map(\.bundleID),
@@ -327,10 +351,23 @@ final class InstallJob: ObservableObject, Identifiable {
 
     // MARK: Steps
 
+    /// SideStore can start working right away when it finds a pairing file.
+    private func handPairing(to bundleID: String, over device: DeviceLink) async {
+        guard let file = InstallCenter.shared.pairingFile, let original = info?.bundleID,
+              ["com.SideStore.SideStore", "com.sidestore.sidestore"].contains(original) else { return }
+        do {
+            try await device.place(file, named: "ALTPairingFile.mobiledevicepairing", inDocumentsOf: bundleID)
+            LogStore.shared.append("SideStore has the pairing file")
+        } catch {
+            warn("The pairing file couldn't be put into SideStore. Import it there yourself.".loc, error)
+        }
+    }
+
     private func package() async throws -> URL {
         if let file, FileManager.default.fileExists(atPath: file.path) { return file }
-        guard let link else { throw PackageError.notAnApp }
         try enter(.download)
+        if link == nil, let find { link = try await find() }
+        guard let link else { throw PackageError.notAnApp }
         let target = InstallCenter.newPackageFile()
         do {
             try await Downloader.download(link, to: target) { [weak self] fraction in

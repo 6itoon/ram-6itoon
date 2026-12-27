@@ -3,11 +3,13 @@
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::Path;
 use std::pin::Pin;
+use std::sync::atomic::{AtomicU16, Ordering};
 use std::time::Duration;
 
 use idevice::afc::{AfcClient, opcode::AfcFopenMode};
 use idevice::core_device_proxy::CoreDeviceProxy;
 use idevice::heartbeat::HeartbeatClient;
+use idevice::house_arrest::HouseArrestClient;
 use idevice::installation_proxy::InstallationProxyClient;
 use idevice::misagent::MisagentClient;
 use idevice::pairing_file::PairingFile;
@@ -25,10 +27,16 @@ use crate::net;
 /// The address a loopback VPN answers for this iPhone.
 const LOOPBACK_PEER: Ipv4Addr = Ipv4Addr::new(10, 7, 0, 1);
 const REMOTE_PAIRING_PORT: u16 = 49152;
+const LOCKDOWN_PORT: u16 = 62078;
 const LABEL: &str = "ram 6itoon";
 const DIAL: Duration = Duration::from_secs(6);
 const SETUP: Duration = Duration::from_secs(20);
+/// Long enough to look for the listener on every port.
+const SEARCH: Duration = Duration::from_secs(75);
 const STAGING: &str = "PublicStaging";
+
+/// Where the listener was last found, until the app is started again.
+static LISTENER_PORT: AtomicU16 = AtomicU16::new(REMOTE_PAIRING_PORT);
 
 /// What went wrong, in a form the app can explain.
 #[derive(Debug)]
@@ -137,12 +145,16 @@ impl Device {
             }
         }
 
-        let mut rejected = false;
+        let (mut rejected, mut unheard) = (false, false);
         if let Some(record) = &pairing.remote {
-            match limited(Self::through_vpn(record)).await {
+            match timeout(SEARCH, Self::through_vpn(record))
+                .await
+                .unwrap_or_else(|_| Err(Failure::new("no_route", "no answer")))
+            {
                 Ok(device) => return Ok(device),
                 Err(e) => {
                     rejected = e.code == "pairing_rejected";
+                    unheard = e.code == "no_listener";
                     notes.push(format!("vpn: {}", e.message));
                 }
             }
@@ -150,6 +162,8 @@ impl Device {
 
         let code = if rejected {
             "pairing_rejected"
+        } else if unheard {
+            "no_listener"
         } else if pairing.remote.is_some() && vpn.is_none() {
             "vpn_off"
         } else if own.is_empty() && vpn.is_none() {
@@ -191,20 +205,37 @@ impl Device {
         }
     }
 
+    /// Opens iOS's remote pairing listener. It has the first port iOS hands
+    /// out, or, when something else was faster after a restart, a later one.
+    async fn listener() -> Result<RemotePairingClient<RpPairingSocket<TcpStream>>> {
+        let known = LISTENER_PORT.load(Ordering::Relaxed);
+        for port in [known, REMOTE_PAIRING_PORT] {
+            match greet(port).await {
+                Ok(client) => return Ok(client),
+                // Nobody answers for the address at all: there's no VPN.
+                Err(e) if e.code == "silent" => return Err(Failure::new("no_route", e.message)),
+                Err(_) => {}
+            }
+        }
+        let ports: Vec<u16> = (REMOTE_PAIRING_PORT + 1..=u16::MAX).filter(|p| *p != LOCKDOWN_PORT).collect();
+        for open in open_ports(LOOPBACK_PEER, &ports).await {
+            if let Ok(client) = greet(open).await {
+                LISTENER_PORT.store(open, Ordering::Relaxed);
+                return Ok(client);
+            }
+        }
+        Err(Failure::new("no_listener", "nothing answers remote pairing"))
+    }
+
     async fn through_vpn(record: &RpPairingFile) -> Result<Device> {
-        let no_route = |e: std::io::Error| Failure::new("no_route", e.to_string());
-        let dial = async |port: u16| -> Result<TcpStream> {
-            timeout(DIAL, TcpStream::connect(SocketAddr::from((LOOPBACK_PEER, port))))
-                .await
-                .map_err(|_| Failure::new("no_route", "timed out"))?
-                .map_err(no_route)
-        };
-        let mut client = RemotePairingClient::new(RpPairingSocket::new(dial(REMOTE_PAIRING_PORT).await?), LABEL);
-        client.attempt_pair_verify().await.map_err(failed("no_route"))?;
-        // Never `pair`: that would ask for a code nobody is shown.
-        client.validate_pairing(&mut record_copy(record)).await.map_err(failed("pairing_rejected"))?;
+        let mut client = Self::listener().await?;
+        limited(async {
+            // Never `pair`: that would ask for a code nobody is shown.
+            client.validate_pairing(&mut record.clone()).await.map_err(failed("pairing_rejected"))
+        })
+        .await?;
         let port = client.create_tcp_listener().await.map_err(failed("no_route"))?;
-        let tunnel = connect_tls_psk_tunnel_native(dial(port).await?, client.encryption_key())
+        let tunnel = connect_tls_psk_tunnel_native(dial(LOOPBACK_PEER, port).await?, client.encryption_key())
             .await
             .map_err(failed("no_route"))?;
 
@@ -314,6 +345,23 @@ impl Device {
         client.install(profile).await.map_err(failed("profile"))
     }
 
+    /// Writes a file into an app's Documents folder. The app has to share it,
+    /// as SideStore does.
+    pub async fn place(&mut self, bundle_id: &str, name: &str, data: &[u8]) -> Result<()> {
+        let client = HouseArrestClient::connect_rsd(&mut self.adapter, &mut self.services)
+            .await
+            .map_err(failed("place"))?;
+        let mut afc = client.vend_documents(bundle_id).await.map_err(failed("place"))?;
+        let _ = afc.mk_dir("/Documents").await;
+        let mut file = afc
+            .open(format!("/Documents/{name}"), AfcFopenMode::Wr)
+            .await
+            .map_err(failed("place"))?;
+        let written = file.write_entire(data).await.map_err(failed("place"));
+        let closed = file.close().await.map_err(failed("place"));
+        written.and(closed)
+    }
+
     /// The apps that aren't Apple's, as (bundle id, name, version).
     pub async fn user_apps(&mut self) -> Result<Vec<(String, String, String)>> {
         let mut client = InstallationProxyClient::connect_rsd(&mut self.adapter, &mut self.services)
@@ -342,8 +390,53 @@ impl Device {
     }
 }
 
-fn record_copy(record: &RpPairingFile) -> RpPairingFile {
-    record.clone()
+async fn dial(address: Ipv4Addr, port: u16) -> Result<TcpStream> {
+    match timeout(DIAL, TcpStream::connect(SocketAddr::from((address, port)))).await {
+        Ok(Ok(stream)) => {
+            stream.set_nodelay(true).ok();
+            Ok(stream)
+        }
+        Ok(Err(e)) if e.kind() == std::io::ErrorKind::ConnectionRefused => Err(Failure::new("refused", e.to_string())),
+        Ok(Err(e)) => Err(Failure::new("silent", e.to_string())),
+        Err(_) => Err(Failure::new("silent", "timed out")),
+    }
+}
+
+/// Connects and says hello. Only the remote pairing listener answers that.
+async fn greet(port: u16) -> Result<RemotePairingClient<RpPairingSocket<TcpStream>>> {
+    let mut client = RemotePairingClient::new(RpPairingSocket::new(dial(LOOPBACK_PEER, port).await?), LABEL);
+    match timeout(Duration::from_secs(4), client.attempt_pair_verify()).await {
+        Ok(Ok(_)) => Ok(client),
+        Ok(Err(e)) => Err(failed("mute")(e)),
+        Err(_) => Err(Failure::new("mute", "no answer")),
+    }
+}
+
+/// Which of `ports` take a connection. Gives up when the address goes silent.
+async fn open_ports(address: Ipv4Addr, ports: &[u16]) -> Vec<u16> {
+    let mut open = Vec::new();
+    for group in ports.chunks(48) {
+        let mut knocks = tokio::task::JoinSet::new();
+        for &port in group {
+            knocks.spawn(async move {
+                let answer = timeout(Duration::from_secs(2), TcpStream::connect(SocketAddr::from((address, port)))).await;
+                (port, answer.map(|a| a.is_ok()))
+            });
+        }
+        let mut silent = 0;
+        while let Some(knock) = knocks.join_next().await {
+            match knock {
+                Ok((port, Ok(true))) => open.push(port),
+                Ok((_, Err(_))) => silent += 1,
+                _ => {}
+            }
+        }
+        if silent == group.len() {
+            break;
+        }
+    }
+    open.sort_unstable();
+    open
 }
 
 /// A peer that takes the connection and never answers must not hold the app.
@@ -363,6 +456,21 @@ mod tests {
         assert!(pairing.lockdown.is_none());
         let none = read_pairing(b"not a plist");
         assert!(none.remote.is_none() && none.lockdown.is_none());
+    }
+
+    #[tokio::test]
+    async fn an_open_port_is_found_among_closed_ones() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let from = port.saturating_sub(100).max(1);
+        let ports: Vec<u16> = (from..=port.saturating_add(100)).collect();
+        assert!(open_ports(Ipv4Addr::LOCALHOST, &ports).await.contains(&port));
+    }
+
+    #[tokio::test]
+    async fn a_closed_port_refuses() {
+        let port = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap().local_addr().unwrap().port();
+        assert_eq!(dial(Ipv4Addr::LOCALHOST, port).await.err().unwrap().code, "refused");
     }
 
     #[tokio::test]

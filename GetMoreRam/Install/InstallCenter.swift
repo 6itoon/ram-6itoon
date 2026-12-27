@@ -195,6 +195,10 @@ final class InstallCenter: ObservableObject {
                 let secured = url.startAccessingSecurityScopedResource()
                 defer { if secured { url.stopAccessingSecurityScopedResource() } }
                 let copy = Self.newPackageFile()
+                // What the picker and the share sheet leave here is ours to move.
+                let home = URL(fileURLWithPath: NSHomeDirectory()).resolvingSymlinksInPath().path
+                if url.resolvingSymlinksInPath().path.hasPrefix(home),
+                   (try? FileManager.default.moveItem(at: url, to: copy)) != nil { return copy }
                 try FileManager.default.copyItem(at: url, to: copy)
                 return copy
             }.value

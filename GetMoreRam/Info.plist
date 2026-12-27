@@ -39,8 +39,16 @@
 		<key>NSAllowsArbitraryLoads</key>
 		<true/>
 	</dict>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_remotepairing-pairable-host._tcp</string>
+	</array>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>To install apps, ram 6itoon connects to this iPhone itself over its own network address.</string>
+	<string>To pair and install apps, ram 6itoon connects to this iPhone itself over the network.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>audio</string>
+	</array>
 	<key>UTImportedTypeDeclarations</key>
 	<array>
 		<dict>

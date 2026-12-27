@@ -7,13 +7,16 @@
 mod device;
 mod loopback;
 mod net;
+mod pairing;
 
 use std::ffi::{CStr, CString, c_char, c_void};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
 use std::sync::{LazyLock, Mutex};
 
+use base64::{Engine as _, engine::general_purpose::STANDARD};
 use device::{Device, Failure};
+use pairing::PairingHost;
 use tokio::runtime::Runtime;
 
 static RUNTIME: LazyLock<Runtime> = LazyLock::new(|| {
@@ -221,6 +224,111 @@ pub unsafe extern "C" fn rk_uninstall(device: *mut RKDevice, bundle_id: *const c
         let bundle_id = unsafe { text(bundle_id) }?;
         unsafe { with(device, |d| RUNTIME.block_on(d.uninstall(&bundle_id))) }
     })
+}
+
+/// # Safety
+/// `device` came from `rk_connect`, the texts are C strings and `data` points
+/// to `length` bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rk_place_file(
+    device: *mut RKDevice,
+    bundle_id: *const c_char,
+    name: *const c_char,
+    data: *const u8,
+    length: usize,
+) -> *mut c_char {
+    let data = unsafe { bytes(data, length) };
+    guarded(|| {
+        let (bundle_id, name) = unsafe { (text(bundle_id)?, text(name)?) };
+        unsafe { with(device, |d| RUNTIME.block_on(d.place(&bundle_id, &name, data))) }
+    })
+}
+
+/// A host this iPhone can pair with from Settings.
+pub struct RKPairing(PairingHost);
+
+/// `(context, code)`; the code is what to type into Settings.
+pub type RKCode = extern "C" fn(*mut c_void, *const c_char);
+
+/// Opens a host. `existing` is the current pairing file, or empty; `irk` is
+/// NULL or the 16 bytes an earlier pairing returned. `announce` gets
+/// `{"port": …, "identifier": …, "records": {…}}` for Bonjour.
+///
+/// # Safety
+/// The pointers are valid for the lengths given; `out` and `announce` are
+/// writable. The host goes to `rk_pairing_free`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rk_pairing_open(
+    existing: *const u8,
+    length: usize,
+    irk: *const u8,
+    out: *mut *mut RKPairing,
+    announce: *mut *mut c_char,
+) -> *mut c_char {
+    let existing = unsafe { bytes(existing, length) };
+    let irk = if irk.is_null() { None } else { unsafe { std::slice::from_raw_parts(irk, 16) }.try_into().ok() };
+    guarded(|| {
+        let host = RUNTIME.block_on(PairingHost::new(existing, irk))?;
+        let records: serde_json::Map<_, _> = host.records().into_iter().map(|(k, v)| (k, v.into())).collect();
+        let text = serde_json::json!({ "port": host.port, "identifier": host.identifier(), "records": records });
+        unsafe {
+            *announce = owned(text.to_string());
+            *out = Box::into_raw(Box::new(RKPairing(host)));
+        }
+        Ok(())
+    })
+}
+
+/// Waits until the iPhone has paired, or `rk_pairing_cancel`. `out` gets
+/// `{"file": base64, "irk": base64, "device": name}`.
+///
+/// # Safety
+/// `host` came from `rk_pairing_open`; `code` can be called from this thread
+/// until this returns; `out` is writable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rk_pairing_wait(
+    host: *const RKPairing,
+    code: RKCode,
+    context: *mut c_void,
+    out: *mut *mut c_char,
+) -> *mut c_char {
+    guarded(|| {
+        let host = unsafe { host.as_ref() }.ok_or_else(|| Failure::new("internal", "no host"))?;
+        let show = |digits: &str| {
+            if let Ok(digits) = CString::new(digits) {
+                code(context, digits.as_ptr());
+            }
+        };
+        let paired = RUNTIME.block_on(host.0.wait(show))?;
+        let text = serde_json::json!({
+            "file": STANDARD.encode(&paired.file),
+            "irk": STANDARD.encode(paired.irk),
+            "device": paired.device,
+        });
+        unsafe { *out = owned(text.to_string()) };
+        Ok(())
+    })
+}
+
+/// Ends `rk_pairing_wait` from another thread.
+///
+/// # Safety
+/// `host` came from `rk_pairing_open` and wasn't freed.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rk_pairing_cancel(host: *const RKPairing) {
+    if let Some(host) = unsafe { host.as_ref() } {
+        host.0.cancel();
+    }
+}
+
+/// # Safety
+/// `host` came from `rk_pairing_open`, and no `rk_pairing_wait` is running.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rk_pairing_free(host: *mut RKPairing) {
+    if !host.is_null() {
+        let _guard = RUNTIME.enter();
+        drop(unsafe { Box::from_raw(host) });
+    }
 }
 
 #[cfg(test)]

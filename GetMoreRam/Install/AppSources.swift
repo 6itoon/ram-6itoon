@@ -161,7 +161,7 @@ final class SourceStore: ObservableObject {
         }
     }
 
-    private static func fetch(_ link: String) async throws -> AppSource {
+    static func fetch(_ link: String) async throws -> AppSource {
         guard let url = URL(string: link) else { throw "This link isn't an app source.".loc }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 25)
         request.setValue("application/json", forHTTPHeaderField: "Accept")
