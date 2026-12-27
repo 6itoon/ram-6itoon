@@ -84,7 +84,7 @@ enum PortalAPI {
 
     // MARK: Helpers
 
-    private static func post(_ path: String, parameters: [String: String]?, team: Team, session: AppleAPISession) async throws -> [String: Any] {
+    static func post(_ path: String, parameters: [String: String]?, team: Team, session: AppleAPISession) async throws -> [String: Any] {
         do {
             return try await AppleAPI.shared.sendRequestWithURL(
                 requestURL: AppleAPI.shared.qhURL.appendingPathComponent(path),
@@ -94,14 +94,14 @@ enum PortalAPI {
         }
     }
 
-    private static func integer(_ value: Any?) -> Int? {
+    static func integer(_ value: Any?) -> Int? {
         if let number = value as? NSNumber { return number.intValue }
         if let string = value as? String { return Int(string) }
         return nil
     }
 
     /// The most specific message in one of Apple's error answers.
-    private static func failure(in response: [String: Any]) -> Error {
+    static func failure(in response: [String: Any]) -> Error {
         // developerservices v1 (JSON:API)
         if let errors = response["errors"] as? [[String: Any]], !errors.isEmpty {
             let lines = errors.map { error -> String in
@@ -124,7 +124,7 @@ enum PortalAPI {
 
     /// A body that isn't a plist / JSON (an HTML error page, or nothing)
     /// surfaces as a parser error that tells the user nothing.
-    private static func readable(_ error: Error) -> Error {
+    static func readable(_ error: Error) -> Error {
         let nsError = error as NSError
         if nsError.domain == NSCocoaErrorDomain {
             return "Apple sent an answer this app doesn't understand. Try again in a minute.".loc

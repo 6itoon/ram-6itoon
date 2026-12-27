@@ -85,6 +85,12 @@ public class Keychain
     {
     }
 
+    // MARK: Installing apps
+
+    /// The certificate apps are signed with, per team, and the pairing file.
+    public func installData(for key: String) -> Data? { keychain.data(for: "install.\(key)") }
+    public func setInstallData(_ data: Data?, for key: String) { keychain.set(data, for: "install.\(key)") }
+
     // MARK: Anisette identities, one per ADI library
 
     /// Stores (or with nils, removes) the anisette identity for `group`.

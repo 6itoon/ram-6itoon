@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		4E9544D130558D4400540EF8 /* StosSign_API in Frameworks */ = {isa = PBXBuildFile; productRef = 4E9544D030558D4400540EF8 /* StosSign_API */; };
 		4E9544D330558D4400540EF8 /* StosSign_Auth in Frameworks */ = {isa = PBXBuildFile; productRef = 4E9544D230558D4400540EF8 /* StosSign_Auth */; };
+		4E9544E030558D4400540EF8 /* InstallKit in Frameworks */ = {isa = PBXBuildFile; productRef = 4E9544E130558D4400540EF8 /* InstallKit */; };
 		4E9544D530558D4400540EF8 /* StosSign_Common in Frameworks */ = {isa = PBXBuildFile; productRef = 4E9544D430558D4400540EF8 /* StosSign_Common */; };
 /* End PBXBuildFile section */
 
@@ -42,6 +43,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				4E9544E030558D4400540EF8 /* InstallKit in Frameworks */,
 				4E9544D330558D4400540EF8 /* StosSign_Auth in Frameworks */,
 				4E9544D130558D4400540EF8 /* StosSign_API in Frameworks */,
 				4E9544D530558D4400540EF8 /* StosSign_Common in Frameworks */,
@@ -95,6 +97,7 @@
 			);
 			name = GetMoreRam;
 			packageProductDependencies = (
+				4E9544E130558D4400540EF8 /* InstallKit */,
 				4E9544D030558D4400540EF8 /* StosSign_API */,
 				4E9544D230558D4400540EF8 /* StosSign_Auth */,
 				4E9544D430558D4400540EF8 /* StosSign_Common */,
@@ -130,6 +133,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				4E9544CF30558D4400540EF8 /* XCRemoteSwiftPackageReference "StosSign" */,
+				4E9544E230558D4400540EF8 /* XCLocalSwiftPackageReference "InstallKit" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 173496F12D847E82007994DB /* Products */;
@@ -287,7 +291,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 10;
+				CURRENT_PROJECT_VERSION = 11;
 				DEVELOPMENT_ASSET_PATHS = "\"GetMoreRam/Preview Content\"";
 				DEVELOPMENT_TEAM = 3C3YHUUV75;
 				ENABLE_PREVIEWS = YES;
@@ -304,7 +308,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.4.3;
+				MARKETING_VERSION = 1.5;
 				PRODUCT_BUNDLE_IDENTIFIER = com.aigch.getMoreRam;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -319,7 +323,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 10;
+				CURRENT_PROJECT_VERSION = 11;
 				DEVELOPMENT_ASSET_PATHS = "\"GetMoreRam/Preview Content\"";
 				DEVELOPMENT_TEAM = 3C3YHUUV75;
 				ENABLE_PREVIEWS = YES;
@@ -336,7 +340,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.4.3;
+				MARKETING_VERSION = 1.5;
 				PRODUCT_BUNDLE_IDENTIFIER = com.aigch.getMoreRam;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -368,6 +372,13 @@
 		};
 /* End XCConfigurationList section */
 
+/* Begin XCLocalSwiftPackageReference section */
+		4E9544E230558D4400540EF8 /* XCLocalSwiftPackageReference "InstallKit" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = InstallKit;
+		};
+/* End XCLocalSwiftPackageReference section */
+
 /* Begin XCRemoteSwiftPackageReference section */
 		4E9544CF30558D4400540EF8 /* XCRemoteSwiftPackageReference "StosSign" */ = {
 			isa = XCRemoteSwiftPackageReference;
@@ -380,6 +391,10 @@
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
+		4E9544E130558D4400540EF8 /* InstallKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = InstallKit;
+		};
 		4E9544D030558D4400540EF8 /* StosSign_API */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = 4E9544CF30558D4400540EF8 /* XCRemoteSwiftPackageReference "StosSign" */;

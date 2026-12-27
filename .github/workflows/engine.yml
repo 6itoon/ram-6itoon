@@ -1,0 +1,36 @@
+name: Engine tests
+
+on:
+  push:
+    branches: ['**']
+    paths: ['InstallKit/engine/**', '.github/workflows/engine.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: engine-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            InstallKit/engine/target
+          key: engine-linux-${{ hashFiles('InstallKit/engine/Cargo.*') }}
+          restore-keys: engine-linux-
+      - name: Lock dependencies
+        working-directory: InstallKit/engine
+        run: |
+          if [ ! -f Cargo.lock ]; then
+            cargo generate-lockfile
+            echo "LOCKFILE-BEGIN"; gzip -9c Cargo.lock | base64 -w 180; echo "LOCKFILE-END"
+          fi
+      - name: Test
+        working-directory: InstallKit/engine
+        run: cargo test --locked 2>&1

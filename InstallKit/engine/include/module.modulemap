@@ -1,0 +1,4 @@
+module RamKit {
+    header "ramkit.h"
+    export *
+}
