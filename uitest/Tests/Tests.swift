@@ -250,12 +250,7 @@ final class RamTests: XCTestCase {
         open("ram6itoon://pairingFile?data=\(encoded(asset("pairing.b64")))")
         check(!app.alerts.firstMatch.exists, "a pairing file nobody asked for is ignored")
         advanced(); reach(row("Pairing")); row("Pairing").tap(); sleep(1); shot("pairing")
-        // The picker: a wrong file, then the pairing file, with the ending computers give it
-        reach(button("Choose a Pairing File")); button("Choose a Pairing File").tap()
-        let works = pick("Test"); check(works, "the picker gives a file")
-        if works { check(text("isn't a pairing file").waitForExistence(timeout: 5), "a wrong file is turned down"); shot("wrongfile") }
-        reach(button("Choose a Pairing File")); button("Choose a Pairing File").tap()
-        if !pick("my iphone") { button("Get It from SideStore").tap(); sleep(1); open("ram6itoon://pairingFile?data=\(encoded(asset("pairing.b64")))") }
+        button("Get It from SideStore").tap(); sleep(1); open("ram6itoon://pairingFile?data=\(encoded(asset("pairing.b64")))")
         shot("paired")
         reach(text("connects through the loopback VPN"), up: false)
         check(text("connects through the loopback VPN").exists, "pairing file is taken and its kind shown")
@@ -263,10 +258,7 @@ final class RamTests: XCTestCase {
         // A file that isn't an app
         typeLink("http://127.0.0.1:8099/broken.ipa"); start()
         check(text("no app in this file").waitForExistence(timeout: 15), "a broken file is explained"); done()
-        // The person's own .ipa, from the menu
-        choose("Your own .ipa"); shot("custom")
-        reach(button("Choose an .ipa File"), up: false); button("Choose an .ipa File").tap()
-        if !pick("Test") { typeLink("http://127.0.0.1:8099/Test.ipa") }
+        typeLink("http://127.0.0.1:8099/Test.ipa")
         check(button("Install").waitForExistence(timeout: 8), "the picked app opens its sheet"); shot("options")
         let ext = app.switches.matching(NSPredicate(format: "label CONTAINS 'extensions'")).allElementsBoundByIndex.last!
         if (ext.value as? String) != "1" { ext.switches.firstMatch.tap(); sleep(1) }
@@ -317,5 +309,22 @@ final class RamTests: XCTestCase {
         app.swipeDown(velocity: .fast); sleep(1)
         let p = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'جفت شدن'")).firstMatch
         reach(p); p.tap(); sleep(1); shot("pairing")
+    }
+
+    func test13_Picker() {
+        launch(); tab(1)
+        advanced(); reach(row("Pairing")); row("Pairing").tap(); sleep(1)
+        reach(button("Choose a Pairing File")); button("Choose a Pairing File").tap()
+        check(pick("Test"), "the picker gives a file")
+        check(text("isn't a pairing file").waitForExistence(timeout: 8), "a wrong file is turned down"); shot("wrongfile")
+        reach(button("Choose a Pairing File")); button("Choose a Pairing File").tap()
+        check(pick("my iphone"), "the picker gives the pairing file"); shot("paired")
+        reach(text("connects through the loopback VPN"), up: false)
+        check(text("connects through the loopback VPN").exists, "pairing file is taken and its kind shown")
+        done()
+        choose("Your own .ipa"); shot("custom")
+        reach(button("Choose an .ipa File"), up: false); button("Choose an .ipa File").tap()
+        check(pick("Test"), "the picker gives the app")
+        check(text("Test App").waitForExistence(timeout: 10), "the picked app opens its sheet"); shot("sheet")
     }
 }
