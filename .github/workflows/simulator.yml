@@ -1,0 +1,56 @@
+name: Simulator test
+on: {push: {branches: [test/simulator2]}}
+permissions: {contents: read}
+concurrency: {group: simtest, cancel-in-progress: true}
+jobs:
+  ui:
+    runs-on: macos-26-intel
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo xcode-select -s /Applications/Xcode_26.4.app
+      - uses: actions/cache@v4
+        id: engine
+        with:
+          path: InstallKit/RamKit.xcframework
+          key: ramkit-sim-${{ hashFiles('InstallKit/engine/**', 'InstallKit/build-engine.sh') }}
+      - if: steps.engine.outputs.cache-hit != 'true'
+        run: InstallKit/build-engine.sh
+      - run: python3 uitest/patch.py && mkdir -p /tmp/shots && chmod 777 /tmp/shots
+      - run: python3 uitest/assets.py
+      - name: XcodeGen
+        timeout-minutes: 5
+        run: |
+          curl -fsSL --retry 3 --max-time 120 -o /tmp/xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip
+          unzip -q /tmp/xcodegen.zip -d /tmp/xg
+          echo "/tmp/xg/xcodegen/bin" >> "$GITHUB_PATH"
+      - name: Build app
+        run: |
+          set -o pipefail
+          xcodebuild build -project GetMoreRam.xcodeproj -scheme GetMoreRam -configuration Debug -destination 'generic/platform=iOS Simulator' ARCHS=x86_64 ONLY_ACTIVE_ARCH=NO -derivedDataPath dd CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= CODE_SIGN_IDENTITY=- | grep -E "error:|warning: .*GetMoreRam|Undefined|symbol|BUILD"
+      - name: UI tests
+        run: |
+          (cd uitest && xcodegen)
+          (cd /tmp/assets/www && nohup python3 -m http.server 8099 --bind 127.0.0.1 >/tmp/http.log 2>&1 &)
+          xcrun simctl boot "iPhone 17" || true
+          xcrun simctl bootstatus "iPhone 17" -b | tail -1
+          xcrun simctl install "iPhone 17" dd/Build/Products/Debug-iphonesimulator/GetMoreRam.app
+          xcodebuild test -project uitest/RamUITests.xcodeproj -scheme UITests -only-testing:UITests/RamTests/test10_Install -only-testing:UITests/RamTests/test11_EngineAndSources -only-testing:UITests/RamTests/test12_Persian -destination 'platform=iOS Simulator,name=iPhone 17' ARCHS=x86_64 2>&1 | grep -aE "^(PASS|FAIL|NOTE)|error:|Test Case|crash|Executed" || true
+      - name: What Apple's codesign says about the signed app
+        if: always()
+        run: |
+          sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain /tmp/assets/ca.pem || true
+          for f in /tmp/shots/signed-*.ipa; do
+            rm -rf /tmp/v; ditto -x -k "$f" /tmp/v; a=$(ls -d /tmp/v/Payload/*.app)
+            codesign --verify --deep --strict --verbose=2 "$a" 2>&1 | tail -5
+            codesign -d --entitlements - --xml "$a" 2>/dev/null | plutil -p - ; codesign -d --entitlements - --xml "$a/PlugIns/W.appex" 2>/dev/null | plutil -p -
+            plutil -p "$a/Info.plist" | grep -E "CFBundleIdentifier|ALT|UISupported"; ls "$a" "$a/PlugIns/W.appex"
+          done
+      - name: Collect
+        if: always()
+        run: |
+          echo "=== APP LOG"; cat /tmp/shots/app.log || true
+          ls ~/Library/Logs/DiagnosticReports | grep -i getmoreram || echo "no crash reports"
+          for c in ~/Library/Logs/DiagnosticReports/GetMoreRam*; do [ -f "$c" ] && head -c 6000 "$c"; done
+          cd /tmp/shots && for f in *.png; do sips -Z 1000 -s format jpeg -s formatOptions 45 "$f" --out "${f%.png}.jpg" >/dev/null; done
+          for f in *.jpg; do echo "IMG $f $(base64 -i "$f" | tr -d '\n')"; done
