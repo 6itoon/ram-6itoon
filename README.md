@@ -77,11 +77,11 @@ Or build from source — GitHub Actions produces a fakesigned IPA on every push 
 The **Install** tab signs and installs apps on the iPhone itself, modelled on [SideInstaller by FrizzleM](https://github.com/FrizzleM/SideInstaller).
 
 1. **Settings** → sign in
-2. **Install** → **Pairing file** → *Get It from SideStore* (a SideStore version from September 2026 or later), or import a pairing file made on a computer
-3. **Install** → **Connection** → *Test the Connection*
-   - a pairing file made by a computer connects directly on Wi-Fi
-   - one the iPhone made itself (iOS 27) needs the loopback VPN SideStore uses; the page has a file for WireGuard
-4. Pick an `.ipa`, paste a link, or take an app from a source, and tap **Install**
+2. **Install** → **Advanced** → **Pairing**
+   - iOS 27: *Start Pairing*, then in Settings › Privacy & Security › Developer Mode tap *Pair with ram 6itoon* and type the code from the notification
+   - or import a pairing file, or take SideStore's (a SideStore version from September 2026 or later)
+3. **Connection** → *Test the Connection*. A pairing file made by a computer connects directly on Wi-Fi; one the iPhone made itself needs the loopback VPN SideStore uses, and the page has a file for WireGuard
+4. Pick an app from the menu, or your own `.ipa`, a link or a source, and tap **Install**
 
 If Apple says you already have a certificate, use *Get It from SideStore* on the certificate page. The app never revokes one unless you confirm it.
 A free Apple ID allows three apps at a time, ten App IDs a week and seven days per app; **Refresh** renews them.
@@ -131,6 +131,12 @@ Android ADI servers (`ani.sidestore.io`, …) no longer work for sign-in: Apple 
 ---
 
 ## Changelog
+
+### 1.5.1
+- **Fixed:** files couldn't be picked (pairing file, .ipa, SideStore account)
+- **New:** install page with an app menu, Stable / Nightly and one Install button
+- **New:** on iOS 27 the iPhone pairs with the app from Settings, without a pairing file
+- **Fixed:** connecting after coming back from WireGuard, moved ports, stale profiles, installs behind other apps
 
 ### 1.5
 - **New:** Install tab (beta): sign and install apps on the iPhone, from a file, a link or an AltStore source, with the memory capabilities added on the way
