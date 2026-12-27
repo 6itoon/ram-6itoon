@@ -107,7 +107,9 @@ final class MockLink: @unchecked Sendable {
 ''')
 edit(i+'InstallCenter.swift',[
 ('func connect() async throws -> DeviceLink {','func connect() async throws -> MockLink {'),
-('            let link = try await DeviceLink.connect(pairingFile: pairingFile)','            if ProcessInfo.processInfo.environment["REALLINK"] == "1" { _ = try await DeviceLink.connect(pairingFile: pairingFile) }\n            try await Task.sleep(nanoseconds: 700_000_000)\n            let link = MockLink()'),
+('            let link: DeviceLink\n','            let link: MockLink\n'),
+('                link = try await DeviceLink.connect(pairingFile: pairingFile)\n            } catch let error as','                if ProcessInfo.processInfo.environment["REALLINK"] == "1" { _ = try await DeviceLink.connect(pairingFile: pairingFile) }\n                try await Task.sleep(nanoseconds: 700_000_000)\n                link = MockLink()\n            } catch let error as'),
+('                link = try await DeviceLink.connect(pairingFile: pairingFile)\n            }\n','                link = MockLink()\n            }\n'),
 ])
 P=i+'PortalAPI+Install.swift'
 edit(P,[

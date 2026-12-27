@@ -9,13 +9,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: sudo xcode-select -s /Applications/Xcode_26.4.app
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
         id: engine
         with:
           path: InstallKit/RamKit.xcframework
-          key: ramkit-sim-${{ hashFiles('InstallKit/engine/**', 'InstallKit/build-engine.sh') }}
+          key: ramkit-sim-${{ hashFiles('InstallKit/engine/**/*.rs', 'InstallKit/engine/Cargo.*', 'InstallKit/build-engine.sh') }}
       - if: steps.engine.outputs.cache-hit != 'true'
         run: InstallKit/build-engine.sh
+      - if: steps.engine.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: InstallKit/RamKit.xcframework
+          key: ramkit-sim-${{ hashFiles('InstallKit/engine/**/*.rs', 'InstallKit/engine/Cargo.*', 'InstallKit/build-engine.sh') }}
       - run: python3 uitest/patch.py && mkdir -p /tmp/shots && chmod 777 /tmp/shots
       - run: python3 uitest/assets.py
       - name: XcodeGen

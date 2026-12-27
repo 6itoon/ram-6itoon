@@ -197,13 +197,6 @@ final class RamTests: XCTestCase {
         let row = app.staticTexts["Dolphin"].firstMatch; reach(row); shot("list2"); row.tap(); sleep(1); shot("detail"); app.swipeUp(); sleep(1); shot("detail2")
     }
 
-    func asset(_ name: String) -> String { (try? String(contentsOfFile: "/tmp/assets/\(name)", encoding: .utf8)) ?? "" }
-    func open(_ link: String) { app.open(URL(string: link)!); sleep(2) }
-    func encoded(_ s: String) -> String { s.addingPercentEncoding(withAllowedCharacters: .alphanumerics)! }
-    func typeLink(_ s: String) {
-        let f = app.textFields.matching(NSPredicate(format: "placeholderValue CONTAINS '.ipa'")).firstMatch
-        reach(f); f.tap(); f.typeText(s); f.typeText("\n"); sleep(2)
-    }
 
     func advanced(_ open: Bool = true) {
         let b = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Advanced'")).firstMatch
