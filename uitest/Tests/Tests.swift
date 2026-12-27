@@ -237,7 +237,8 @@ final class RamTests: XCTestCase {
         app.navigationBars.buttons["Done"].firstMatch.tap(); sleep(1)
         // The real one: certificate limit, then SideStore's certificate
         typeLink("http://127.0.0.1:8099/Test.ipa")
-        let ext = app.switches.element(boundBy: 1); ext.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        sleep(2); for w in app.switches.allElementsBoundByIndex { note("switch \(w.label) = \(String(describing: w.value)) \(w.frame)") }
+        let ext = app.switches.matching(NSPredicate(format: "label CONTAINS 'extensions'")).firstMatch; ext.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap(); sleep(1); shot("extensions")
         check((ext.value as? String) == "1", "extensions are kept")
         app.buttons.matching(NSPredicate(format: "label == 'Install'")).allElementsBoundByIndex.last?.tap()
         check(text("already has a certificate").waitForExistence(timeout: 30), "certificate limit is explained"); shot("limit")

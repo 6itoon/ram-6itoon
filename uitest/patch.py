@@ -13,6 +13,7 @@ import StosSign_Common
 enum Mock {
     static var on = false
     static var deleted = Set<String>()
+    static var added: [String] = []
     static var account: Account { try! JSONDecoder().decode(Account.self, from: Data(#"{"email":"mock@test.dev","personId":1,"dsFirstName":"Mock","dsLastName":"User"}"#.utf8)) }
     static var session: AppleAPISession {
         AppleAPISession(dsid: "1", authToken: "t", anisetteData: AnisetteData(machineID: "m", oneTimePassword: "o", localUserID: "l", routingInfo: 1, deviceUniqueIdentifier: "d", deviceSerialNumber: "0", deviceDescription: "x", date: Date(), locale: .current, timeZone: .current))
@@ -24,7 +25,8 @@ enum Mock {
         }
         let all = [item("Dolphin", "ID1", "me.oatmealdome.dolphin.AB12CD34EF", 150), item("XC com test delta", "ID2", "com.test.delta.AB12CD34EF", 5),
                    item("OldApp", "ID3", "com.test.old.AB12CD34EF", -3), item("UTM", "ID4", "com.utmapp.UTM.AB12CD34EF", 60, ["INCREASED_MEMORY_LIMIT"]), item("Fifth", "ID5", "com.test.fifth.AB12CD34EF", 60)]
-        return AppIDListing(items: all.filter { !deleted.contains($0.appID.identifier) }, maxQuantity: 10, availableQuantity: 6)
+        let extra = added.map { item($0, $0, $0, 160) }
+        return AppIDListing(items: extra + all.filter { !deleted.contains($0.appID.identifier) }, maxQuantity: 10, availableQuantity: 6)
     }
     static func log(_ s: String) {
         let url = URL(fileURLWithPath: "/tmp/shots/app.log")
@@ -111,7 +113,7 @@ edit(P,[
 ('        let listed = try await post("ios/listDevices','        if Mock.on { return }\n        let listed = try await post("ios/listDevices'),
 ('        var request = URLRequest(url: AppleAPI.shared.v1URL.appendingPathComponent("certificates"))\n        request.httpMethod = "GET"','        if Mock.on { return [PortalCertificate(id: "C1", name: "iPhone Developer: Mock", machineName: "SideStore", serial: "000A1B2C3D", content: nil)] }\n        var request = URLRequest(url: AppleAPI.shared.v1URL.appendingPathComponent("certificates"))\n        request.httpMethod = "GET"'),
 ('        let response = try await post("ios/submitDevelopmentCSR','        if Mock.on { precondition(csr.contains("BEGIN CERTIFICATE REQUEST")); throw CertificateLimitError(message: "MOCK 7460") }\n        let response = try await post("ios/submitDevelopmentCSR'),
-('        let response = try await post("ios/addAppId','        if Mock.on { Mock.log("MOCK addAppID \\(bundleID) \\(sanitized(name, fallback: "App"))"); return AppID(name: name, identifier: bundleID, bundleIdentifier: bundleID, expirationDate: nil, features: [:]) }\n        let response = try await post("ios/addAppId'),
+('        let response = try await post("ios/addAppId','        if Mock.on { Mock.added.append(bundleID); Mock.log("MOCK addAppID \\(bundleID) \\(sanitized(name, fallback: "App"))"); return AppID(name: name, identifier: bundleID, bundleIdentifier: bundleID, expirationDate: nil, features: [:]) }\n        let response = try await post("ios/addAppId'),
 ('        let listed = try await post("ios/listApplicationGroups','        if Mock.on { Mock.log("MOCK groups \\(groups) -> \\(appID.bundleIdentifier)"); return }\n        let listed = try await post("ios/listApplicationGroups'),
 ('        let response = try await post("ios/downloadTeam','        if Mock.on { return PortalProfile(identifier: "P", data: try Data(contentsOf: URL(fileURLWithPath: "/tmp/assets/\\(appID.bundleIdentifier).mobileprovision")), expires: nil) }\n        let response = try await post("ios/downloadTeam'),
 ])

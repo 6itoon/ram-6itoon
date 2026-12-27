@@ -40,6 +40,7 @@ jobs:
         if: always()
         run: |
           sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain /tmp/assets/ca.pem || true
+          set +e
           for f in /tmp/shots/signed-*.ipa; do
             rm -rf /tmp/v; ditto -x -k "$f" /tmp/v; a=$(ls -d /tmp/v/Payload/*.app)
             codesign --verify --deep --strict --verbose=2 "$a" 2>&1 | tail -5
