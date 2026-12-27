@@ -72,16 +72,7 @@ struct InstallSheet: View {
 
     @ViewBuilder private var options: some View {
         PanelCard {
-            VStack(alignment: .leading, spacing: 16) {
-                Toggle(isOn: $job.addsMemory) {
-                    optionLabel("Add more RAM".loc, "Turns on the capabilities chosen on the App IDs tab while installing.".loc)
-                }
-                Divider().overlay(Color.white.opacity(0.08))
-                Toggle(isOn: $job.keepsExtensions) {
-                    optionLabel("Keep app extensions".loc, "Widgets, keyboards and share sheets. Each uses one of the week's App IDs.".loc)
-                }
-            }
-            .tint(Theme.accent)
+            InstallOptions(addsMemory: $job.addsMemory, keepsExtensions: $job.keepsExtensions)
         }
         Button {
             Haptics.tap()
@@ -94,13 +85,6 @@ struct InstallSheet: View {
             .font(.footnote)
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
-    }
-
-    private func optionLabel(_ title: String, _ detail: String) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(title).font(.subheadline.weight(.semibold))
-            Text(detail).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-        }
     }
 
     // MARK: Progress
@@ -190,7 +174,7 @@ struct InstallSheet: View {
             } label: { Label("Sign In".loc, systemImage: "person.fill") }
                 .buttonStyle(SecondaryButtonStyle())
         case .pairing:
-            Button { setup = .pairing } label: { Label("Get a Pairing File".loc, systemImage: "link") }
+            Button { setup = .pairing } label: { Label("Pair this iPhone".loc, systemImage: "link") }
                 .buttonStyle(SecondaryButtonStyle())
         case .vpn, .wifi:
             Button { setup = .connection } label: { Label("Set Up the Connection".loc, systemImage: "wifi") }

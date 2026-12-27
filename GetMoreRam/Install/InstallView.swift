@@ -8,18 +8,21 @@
 import InstallKit
 import SwiftUI
 import UIKit
-import UniformTypeIdentifiers
-
-extension UTType {
-    static var iosApp: UTType { UTType(importedAs: "com.apple.itunes.ipa", conformingTo: .data) }
-}
 
 struct InstallView: View {
     @EnvironmentObject private var sharedModel: SharedModel
     @ObservedObject private var center = InstallCenter.shared
+    @ObservedObject private var icons = CatalogIcons.shared
     @StateObject private var sources = SourceStore()
     /// Switches to the Settings tab, where signing in lives.
     var openSettings: () -> Void
+
+    /// A `CatalogApp`, or anything else for the person's own file.
+    @AppStorage("InstallChoice") private var choice = CatalogApp.sideStore.rawValue
+    @AppStorage("InstallChannel") private var channel = CatalogApp.Channel.stable
+    // The keys `InstallJob` reads.
+    @AppStorage("InstallAddMemory") private var addsMemory = true
+    @AppStorage("InstallKeepExtensions") private var keepsExtensions = false
 
     @State private var importing = false
     @State private var link = ""
@@ -27,22 +30,20 @@ struct InstallView: View {
     @State private var showsSources = false
     @State private var alert: String?
     @State private var removal: InstalledRecord?
+    /// Nil until it's opened or closed by hand: open while something's missing.
+    @State private var showsAdvanced: Bool?
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 18) {
-                    BrandHeader(icon: "square.and.arrow.down.fill", title: "Install Apps".loc,
-                                subtitle: "Signed and installed right on this iPhone".loc) {
-                        StatusPill(text: "Beta".loc, systemImage: "testtube.2", color: .orange)
-                    }
-                    .cascadeItem(0)
-
-                    readinessCard.cascadeItem(1)
-                    pickCard.cascadeItem(2)
-                    if !center.records.isEmpty { installedCard.cascadeItem(3) }
-                    appsCard.cascadeItem(4)
-                    noteCard.cascadeItem(5)
+                    header.cascadeItem(0)
+                    chooserCard.cascadeItem(1)
+                    installButton.cascadeItem(2)
+                    advancedCard.cascadeItem(3)
+                    if !center.records.isEmpty { installedCard.cascadeItem(4) }
+                    appsCard.cascadeItem(5)
+                    noteCard.cascadeItem(6)
                 }
                 .padding(20)
             }
@@ -55,9 +56,9 @@ struct InstallView: View {
                 SourcesView(sources: sources)
             }
         }
+        .task { await icons.load() }
         .task { await sources.loadAll() }
-        .fileImporter(isPresented: $importing, allowedContentTypes: [.iosApp, UTType(filenameExtension: "ipa") ?? .data]) { result in
-            guard case .success(let url) = result else { return }
+        .documentPicker(isPresented: $importing) { url in
             Task { await center.openPackage(at: url) }
         }
         .sheet(item: $setup) { SetupView(page: $0) }
@@ -79,6 +80,106 @@ struct InstallView: View {
         }
     }
 
+    // MARK: Header
+
+    private var isReady: Bool { signedIn && center.canConnect }
+
+    private var header: some View {
+        BrandHeader(icon: "square.and.arrow.down.fill", title: "Install Apps".loc) {
+            HStack(spacing: 8) {
+                Circle()
+                    .fill(isReady ? Color.green : .orange)
+                    .frame(width: 8, height: 8)
+                Text(verbatim: "\(UIDevice.current.model) · iOS \(UIDevice.current.systemVersion)")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityValue(isReady ? "Ready to install".loc : "Something is missing".loc)
+        }
+    }
+
+    // MARK: What to install
+
+    private var chosen: CatalogApp? { CatalogApp(rawValue: choice) }
+
+    private var chooserCard: some View {
+        PanelCard {
+            VStack(alignment: .leading, spacing: 16) {
+                SectionTitle(title: "Install".loc, systemImage: "square.and.arrow.down")
+                Menu {
+                    Picker("Install".loc, selection: $choice) {
+                        ForEach(CatalogApp.allCases) { app in
+                            Label {
+                                Text(verbatim: app.name)
+                            } icon: {
+                                icon(of: app)
+                            }
+                            .tag(app.rawValue)
+                        }
+                        Label("Your own .ipa".loc, systemImage: "app.dashed").tag("custom")
+                    }
+                    .pickerStyle(.inline)
+                    .labelsHidden()
+                } label: {
+                    HStack(spacing: 14) {
+                        if let chosen {
+                            icon(of: chosen).frame(width: 40, height: 40)
+                        } else {
+                            AppIcon(size: 40)
+                        }
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(chosen?.name ?? "Your own .ipa".loc)
+                                .font(.headline)
+                                .foregroundStyle(.white)
+                            Text(chosen?.detail ?? "From Files, or a link under Advanced".loc)
+                                .font(.caption)
+                                .foregroundStyle(Color.white.opacity(0.6))
+                                .multilineTextAlignment(.leading)
+                        }
+                        Spacer(minLength: 8)
+                        Image(systemName: "chevron.up.chevron.down")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Theme.accent2)
+                    }
+                    .contentShape(Rectangle())
+                }
+                if let chosen, chosen.channels.count > 1 {
+                    Picker("Version".loc, selection: $channel) {
+                        ForEach(chosen.channels) { Text($0.title).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                }
+            }
+        }
+        .animation(.smooth, value: choice)
+    }
+
+    private func icon(of app: CatalogApp) -> Image {
+        icons.images[app].map { Image(uiImage: $0) } ?? Image(systemName: "app.dashed")
+    }
+
+    private var installButton: some View {
+        Button {
+            Haptics.tap()
+            guard let chosen else {
+                importing = true
+                return
+            }
+            let job = InstallJob(chosen, channel: chosen.channels.contains(channel) ? channel : .stable)
+            center.begin(job)
+            if center.job === job { job.start() }
+        } label: {
+            if let chosen {
+                Label("Install %@".localizeWithFormat(chosen.name), systemImage: "square.and.arrow.down")
+            } else {
+                Label("Choose an .ipa File".loc, systemImage: "folder.fill")
+            }
+        }
+        .buttonStyle(PrimaryButtonStyle())
+    }
+
     private func run(_ work: @escaping () async throws -> Void) {
         Task {
             do {
@@ -95,21 +196,55 @@ struct InstallView: View {
 
     private var signedIn: Bool { sharedModel.session != nil && sharedModel.team != nil }
 
-    private var readinessCard: some View {
-        PanelCard {
-            VStack(alignment: .leading, spacing: 14) {
-                SectionTitle(title: "Before installing".loc, systemImage: "checklist")
-                NeedRow(done: signedIn, title: "Apple ID".loc,
-                        detail: signedIn ? sharedModel.team?.name ?? "" : "Sign in on the Settings tab.".loc,
-                        action: openSettings)
-                NeedRow(done: !center.pairing.isEmpty, title: "Pairing file".loc, detail: pairingDetail) { setup = .pairing }
-                NeedRow(done: center.canConnect, title: "Connection".loc, detail: connectionDetail) { setup = .connection }
+    private var advancedCard: some View {
+        let isOpen = showsAdvanced ?? !isReady
+        return PanelCard {
+            VStack(alignment: .leading, spacing: 16) {
+                Button {
+                    withAnimation(.smooth) { showsAdvanced = !isOpen }
+                } label: {
+                    HStack(spacing: 12) {
+                        SectionTitle(title: "Advanced".loc, systemImage: "slider.horizontal.3")
+                        Spacer(minLength: 8)
+                        Image(systemName: isReady ? "checkmark.circle" : "exclamationmark.circle")
+                            .foregroundStyle(isReady ? .green : .orange)
+                        Image(systemName: "chevron.down")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(.secondary)
+                            .rotationEffect(.degrees(isOpen ? 180 : 0))
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityValue(isReady ? "Ready to install".loc : "Something is missing".loc)
+
+                if isOpen {
+                    NeedRow(done: signedIn, title: "Apple ID".loc,
+                            detail: signedIn ? sharedModel.team?.name ?? "" : "Sign in on the Settings tab.".loc,
+                            action: openSettings)
+                    NeedRow(done: !center.pairing.isEmpty, title: "Pairing".loc, detail: pairingDetail) { setup = .pairing }
+                    NeedRow(done: center.canConnect, title: "Connection".loc, detail: connectionDetail) { setup = .connection }
+                    NeedRow(done: hasCertificate, optional: true, title: "Certificate".loc,
+                            detail: hasCertificate ? "This app has a certificate.".loc : "Made, or taken from SideStore, when installing.".loc) {
+                        setup = .certificate
+                    }
+                    Divider().overlay(Color.white.opacity(0.08))
+                    InstallOptions(addsMemory: $addsMemory, keepsExtensions: $keepsExtensions)
+                    Divider().overlay(Color.white.opacity(0.08))
+                    linkField
+                }
             }
         }
     }
 
+    private var hasCertificate: Bool {
+        sharedModel.team.flatMap { center.identity(for: $0.identifier) } != nil
+    }
+
     private var pairingDetail: String {
-        center.pairing.isEmpty ? "SideStore can hand over its own.".loc : "Imported".loc
+        guard center.pairing.isEmpty else { return "This iPhone is paired with the app.".loc }
+        return SelfPairing.isSupported ? "Pair this iPhone from Settings; no computer or file needed.".loc
+            : "SideStore can hand over its own.".loc
     }
 
     private var connectionDetail: String {
@@ -117,41 +252,29 @@ struct InstallView: View {
             return center.pairing.contains(.lockdown) && !center.network.own.isEmpty
                 ? "Straight to this iPhone, no VPN needed".loc : "Through the loopback VPN".loc
         }
-        if center.pairing.isEmpty { return "Checked once there's a pairing file.".loc }
+        if center.pairing.isEmpty { return "Checked once the iPhone is paired.".loc }
         return center.pairing.contains(.remote) ? "Turn on the loopback VPN.".loc
             : "Join a Wi-Fi network or turn on Personal Hotspot.".loc
     }
 
-    // MARK: File or link
+    // MARK: A link
 
-    private var pickCard: some View {
-        PanelCard {
-            VStack(alignment: .leading, spacing: 14) {
-                SectionTitle(title: "Your own app".loc, systemImage: "doc.zipper")
-                Button {
-                    importing = true
-                } label: {
-                    Label("Choose an .ipa File".loc, systemImage: "folder.fill")
-                }
-                .buttonStyle(PrimaryButtonStyle())
-
-                HStack(spacing: 10) {
-                    TextField("Or paste a link to an .ipa".loc, text: $link)
-                        .keyboardType(.URL)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .submitLabel(.go)
-                        .onSubmit(openLink)
-                        .fieldBackground()
-                    Button(action: openLink) {
-                        Image(systemName: "arrow.down.circle.fill")
-                            .font(.title)
-                            .foregroundStyle(Theme.brand)
-                    }
-                    .disabled(link.trimmingCharacters(in: .whitespaces).isEmpty)
-                    .accessibilityLabel("Download".loc)
-                }
+    private var linkField: some View {
+        HStack(spacing: 10) {
+            TextField("Or paste a link to an .ipa".loc, text: $link)
+                .keyboardType(.URL)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .submitLabel(.go)
+                .onSubmit(openLink)
+                .fieldBackground()
+            Button(action: openLink) {
+                Image(systemName: "arrow.down.circle.fill")
+                    .font(.title)
+                    .foregroundStyle(Theme.brand)
             }
+            .disabled(link.trimmingCharacters(in: .whitespaces).isEmpty)
+            .accessibilityLabel("Download".loc)
         }
     }
 
@@ -237,10 +360,39 @@ struct InstallView: View {
     }
 }
 
+// MARK: - Options
+
+/// What the page and the install sheet both offer.
+struct InstallOptions: View {
+    @Binding var addsMemory: Bool
+    @Binding var keepsExtensions: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Toggle(isOn: $addsMemory) {
+                label("Add more RAM".loc, "Turns on the capabilities chosen on the App IDs tab while installing.".loc)
+            }
+            Toggle(isOn: $keepsExtensions) {
+                label("Keep app extensions".loc, "Widgets, keyboards and share sheets. Each uses one of the week's App IDs.".loc)
+            }
+        }
+        .tint(Theme.accent)
+    }
+
+    private func label(_ title: String, _ detail: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title).font(.subheadline.weight(.semibold))
+            Text(detail).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
 // MARK: - Rows
 
 private struct NeedRow: View {
     var done: Bool
+    /// Nothing has to be done about it.
+    var optional = false
     var title: String
     var detail: String
     var action: () -> Void
@@ -248,7 +400,8 @@ private struct NeedRow: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 12) {
-                IconBadge(systemImage: done ? "checkmark" : "exclamationmark", tint: done ? .green : .orange)
+                IconBadge(systemImage: done ? "checkmark" : optional ? "minus" : "exclamationmark",
+                          tint: done ? .green : optional ? .gray : .orange)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
                     Text(detail)

@@ -19,6 +19,7 @@ idevice = { git = "https://github.com/jkcoxson/idevice", rev = "1292bce480a160dd
   "tunnel_tcp_stack",
   "heartbeat",
   "afc",
+  "house_arrest",
   "installation_proxy",
   "misagent",
 ] }

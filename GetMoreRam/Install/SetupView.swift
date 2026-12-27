@@ -9,7 +9,7 @@ import InstallKit
 import StosSign_API
 import StosSign_Common
 import SwiftUI
-import UniformTypeIdentifiers
+import UIKit
 
 enum SetupPage: String, Identifiable {
     case pairing, connection, certificate
@@ -22,6 +22,7 @@ struct SetupView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
 
+    @StateObject private var selfPairing = SelfPairing()
     @State private var importing = false
     @State private var message: String?
     @State private var testing = false
@@ -53,9 +54,9 @@ struct SetupView: View {
         }
         .preferredColorScheme(.dark)
         .tint(Theme.accent)
-        .fileImporter(isPresented: $importing, allowedContentTypes: [.propertyList, .xml, .data, .item]) { result in
-            importPairing(result)
-        }
+        .documentPicker(isPresented: $importing) { importPairing($0) }
+        .onDisappear { selfPairing.cancel() }
+        .interactiveDismissDisabled(selfPairing.isRunning)
         .onChange(of: center.notice) { _, notice in
             // Shown here while this page covers the one that usually does.
             guard let notice else { return }
@@ -67,7 +68,7 @@ struct SetupView: View {
 
     private var title: String {
         switch page {
-        case .pairing: return "Pairing file".loc
+        case .pairing: return "Pairing".loc
         case .connection: return "Connection".loc
         case .certificate: return "Certificate".loc
         }
@@ -79,7 +80,7 @@ struct SetupView: View {
         if !center.pairing.isEmpty {
             CalloutCard(tint: .green) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Label("The pairing file is in.".loc, systemImage: "checkmark.seal.fill")
+                    Label("This iPhone is paired with the app.".loc, systemImage: "checkmark.seal.fill")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.green)
                     Text(center.pairing.contains(.lockdown)
@@ -91,6 +92,7 @@ struct SetupView: View {
                 }
             }
         }
+        if SelfPairing.isSupported { selfPairingCard }
         PanelCard {
             VStack(alignment: .leading, spacing: 14) {
                 SectionTitle(title: "From SideStore".loc, systemImage: "arrow.left.arrow.right")
@@ -103,7 +105,7 @@ struct SetupView: View {
                 } label: {
                     Label("Get It from SideStore".loc, systemImage: "arrow.down.doc.fill")
                 }
-                .buttonStyle(PrimaryButtonStyle())
+                .buttonStyle(SecondaryButtonStyle())
             }
         }
         PanelCard {
@@ -131,6 +133,71 @@ struct SetupView: View {
         }
     }
 
+    private var selfPairingCard: some View {
+        PanelCard {
+            VStack(alignment: .leading, spacing: 14) {
+                SectionTitle(title: "Pair this iPhone".loc, systemImage: "iphone.radiowaves.left.and.right")
+                Text("No computer and no file. Stay on Wi-Fi.".loc)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                switch selfPairing.state {
+                case .code(let code):
+                    VStack(spacing: 6) {
+                        Text(verbatim: code)
+                            .font(.system(size: 40, weight: .bold, design: .monospaced))
+                            .kerning(6)
+                            .textSelection(.enabled)
+                            .environment(\.layoutDirection, .leftToRight)
+                        Text("Type this code into Settings.".loc).font(.footnote).foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity)
+                default:
+                    step(1, "Tap Start, and allow the local network and notifications.".loc)
+                    step(2, "In Settings open Privacy & Security › Developer Mode and scroll to the bottom.".loc)
+                    step(3, "Tap “Pair with ram 6itoon”. The code comes as a notification; type it in, then come back.".loc)
+                }
+                if case .failed(let reason) = selfPairing.state {
+                    Label(reason, systemImage: "exclamationmark.triangle.fill")
+                        .font(.footnote)
+                        .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if selfPairing.isRunning && selfPairing.isHidden {
+                    Label("iOS doesn't let the app be seen. Allow it under Settings › Privacy & Security › Local Network.".loc, systemImage: "exclamationmark.triangle.fill")
+                        .font(.footnote)
+                        .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if selfPairing.isRunning {
+                    HStack(spacing: 10) {
+                        ProgressView()
+                        Text("Waiting for Settings…".loc).font(.subheadline)
+                        Spacer(minLength: 8)
+                        Button("Cancel".loc) { selfPairing.cancel() }
+                            .font(.subheadline.weight(.semibold))
+                    }
+                    Button {
+                        openURL(URL(string: "App-prefs:")!) { accepted in
+                            if !accepted { openURL(URL(string: UIApplication.openSettingsURLString)!) }
+                        }
+                    } label: {
+                        Label("Open Settings".loc, systemImage: "gear")
+                    }
+                    .buttonStyle(PrimaryButtonStyle())
+                } else {
+                    Button {
+                        message = nil
+                        selfPairing.start()
+                    } label: {
+                        Label(center.pairing.isEmpty ? "Start Pairing".loc : "Pair Again".loc, systemImage: "link")
+                    }
+                    .buttonStyle(PrimaryButtonStyle())
+                }
+            }
+        }
+        .animation(.smooth, value: selfPairing.state)
+    }
+
     private func ask(_ url: URL?) {
         guard let url else { return }
         openURL(url) { accepted in
@@ -138,11 +205,9 @@ struct SetupView: View {
         }
     }
 
-    private func importPairing(_ result: Result<URL, Error>) {
+    private func importPairing(_ url: URL) {
         do {
-            let url = try result.get()
-            let secured = url.startAccessingSecurityScopedResource()
-            defer { if secured { url.stopAccessingSecurityScopedResource() } }
+            defer { try? FileManager.default.removeItem(at: url) }
             try center.setPairing(Data(contentsOf: url))
             message = nil
             Haptics.success()
